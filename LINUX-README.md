@@ -1,6 +1,6 @@
 # DEX Labs on Linux
 
-This development branch shares its application code with Windows. Use a fresh checkout and a regular user. Keep the checkout separate from any running installation.
+This release shares its application code with Windows. Use a fresh checkout or extracted release and a regular user. Keep the checkout separate from any running installation.
 
 ## Local development
 
@@ -18,7 +18,7 @@ DEX_HOST=127.0.0.1 PORT=3002 npm start
 DEX_HOST=127.0.0.1 DEX_LANDING_PORT=8080 npm run start:landing
 ```
 
-Open http://localhost:3002 for the app and http://localhost:8080 for the site directory. Stop foreground processes with Ctrl+C. Launching the app starts maintenance jobs including media tool setup. The automated tests avoid those jobs.
+Open http://localhost:3002 for the app and http://localhost:8080 for the site directory. Stop foreground processes with Ctrl+C. Launching the app starts alarm checks and temporary share expiry. The automated tests avoid those jobs.
 
 The default bind address is all IPv4 interfaces for compatibility. Both services lack application authentication. Restrict access to trusted devices. The main port defaults to 3002 and the directory to 80. Environment variables take priority over stored values. Use a high directory port when running without permission to bind port 80. Keep the main port in data/config.json consistent with the saved link in the directory.
 
@@ -36,6 +36,6 @@ The default bind address is all IPv4 interfaces for compatibility. Both services
 
 Linux scripts need Bash and procfs. Restore executable permissions after extracting ZIP archives with `chmod +x ./*.sh linux/*.sh tray.py`. The desktop installer uses the distribution package manager where available. It does not open firewall ports or change Node capabilities. On a headless machine, skip desktop installation and run the foreground commands. No systemd unit is included yet.
 
-Use system FFmpeg for camera and media workflows. Desktop features can use PyGObject and GTK 3 for the tray, Zenity for folder selection, wl-copy or xclip/xsel for clipboard sharing, and paplay, aplay or ffplay for sound. Availability depends on the desktop session. Type a backup path manually when there is no display.
+Desktop features can use PyGObject and GTK 3 for the tray, wl-copy or xclip/xsel for clipboard sharing, and paplay, aplay or ffplay for sound. Availability depends on the desktop session.
 
 Check logs.txt and landing-page/logs.txt for errors. A busy port should be resolved by selecting another port. Keep independent backups of both data directories, attachments, other user files and configuration before updates. The manual updater does not verify signatures or automatically roll back. Do not use it for an unapproved development build.

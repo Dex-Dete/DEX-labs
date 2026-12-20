@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.7.0 (for future sessions)
+
+The root is shared between Linux and Windows. The current registry contains six tools. Preserve YouTube lesson import and dated tasks. CCTV, downloading videos, Daily Schedule and the former backup service have been retired. Preserve old records privately. Pre-update snapshots remain separate from the planned replacement backup service. Treat the older sections below as historical notes. Run the cross-platform suite and verify both release packages before publishing a milestone.
+
 ## v1.6.4 (for future sessions)
 
 This version includes:
