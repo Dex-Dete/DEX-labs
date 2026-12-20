@@ -53,7 +53,7 @@ test('Linux launcher respects configured ports and ignores stale PIDs', {
 test('Windows stop helper targets only the current installation', {
   skip: process.platform !== 'win32', timeout: 20000,
 }, async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'DEX Labs test '));
+  const dir = fs.mkdtempSync(path.join(root, '.test-DEX Labs '));
   const children = [];
   t.after(async () => {
     for (const child of children) {
@@ -77,7 +77,9 @@ test('Windows stop helper targets only the current installation', {
   }
   const exited = new Promise(resolve => children[0].once('exit', resolve));
   execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', helper, '-Target', 'Server']);
-  await exited;
+  await Promise.race([exited, new Promise((_, reject) => {
+    setTimeout(() => reject(new Error('Windows helper did not stop its own process')), 5000).unref();
+  })]);
   assert.equal(children[1].exitCode, null);
   process.kill(children[1].pid, 0);
 });
