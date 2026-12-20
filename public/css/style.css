@@ -105,6 +105,7 @@ a { color: var(--pen); }
 
 /* ---- Layout ---- */
 .topbar {
+  flex-wrap: wrap;
   position: sticky;
   top: 0;
   z-index: 10;
@@ -147,11 +148,14 @@ a { color: var(--pen); }
   vertical-align: -3px;
 }
 /* v1.6.3: always-visible chip for a running Study session - shows live
-   anywhere (CCTV included) so the timer never "disappears" when you
+   anywhere so the timer never "disappears" when you
    leave Study; tap it to jump back. Driven by app.js. The [hidden]
    rule matters: display:inline-flex would otherwise override the
    hidden attribute. */
 .study-chip {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -163,7 +167,6 @@ a { color: var(--pen); }
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
   font-family: inherit;
 }
 .study-chip:hover { background: rgba(243, 236, 217, 0.22); border-color: var(--highlight); }
@@ -797,13 +800,14 @@ input[type="text"]:focus, input[type="url"]:focus {
 @media (max-width: 768px) {
   .topbar {
     padding: 12px 14px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
   .topbar .brand {
     font-size: 1.05rem;
     gap: 8px;
   }
   .topbar .brand .subsystem-label { display: none; }
+  .study-chip { order: 2; }
 
   .nav-toggle { display: flex; }
 

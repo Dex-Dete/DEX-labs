@@ -107,18 +107,10 @@ if ! npm ci --omit=dev --ignore-scripts --no-audit --no-fund; then
 fi
 echo "[OK] Dependencies installed."
 
-# ---------- 3. helper system packages ----------
-# Everything here is optional - DEX Labs' core subsystems (Lesson
-# Tracker, AirDrop, Daily Schedule, Clock, Study, Standby Mode, To-Do,
-# Settings, Backup, Landing Page) work with none of this installed.
-# These specifically unlock: audible alarms (paplay/aplay), CCTV
-# restreaming (ffmpeg), AirDrop's clipboard auto-copy (xclip), the
-# backup folder-picker dialog (zenity), the tray icon (python3-gobject/
-# gtk3).
+# Optional desktop audio, clipboard and tray packages.
 case "$PKG_MANAGER" in
-  pacman) install_packages libpulse alsa-utils xclip wl-clipboard zenity python-gobject gtk3 ffmpeg || true ;;
-  *) install_packages pulseaudio-utils alsa-utils xclip zenity python3-gobject gtk3 || true
-     install_packages ffmpeg || echo "Install FFmpeg separately for media support." ;;
+  pacman) install_packages libpulse alsa-utils xclip wl-clipboard python-gobject gtk3 || true ;;
+  *) install_packages pulseaudio-utils alsa-utils xclip python3-gobject gtk3 || true
 esac
 
 # ---------- 4. port configuration (first-time only) ----------

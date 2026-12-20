@@ -1,7 +1,7 @@
 // Standby Mode (SBM) - v1.3.0's new subsystem. Registered as an
 // ordinary subsystem tab (confirmed with the user, not a separate
 // full-screen "mode") - uses the generic window.DexSubsystems fallback
-// in app.js's route(), same as ytdownload.js. See
+// in app.js's route(). See
 // lib/subsystems-registry.js for the registry entry.
 //
 // Deliberately reads its live data from the SAME endpoints their owning

@@ -57,6 +57,15 @@ router.put('/settings', async (req, res) => {
 
 // ---------------- Active session ----------------
 
+router.get('/live', async (req, res, next) => {
+  try {
+    const [study, rec, paper] = await Promise.all([
+      store.getActive(), store.getRecActive(), store.getPaperActive(),
+    ]);
+    res.json({ study, rec, paper });
+  } catch (err) { next(err); }
+});
+
 router.get('/active', async (req, res) => {
   res.json(await store.getActive());
 });

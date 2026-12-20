@@ -21,9 +21,9 @@ echo [OK] Node.js found.
 
 echo.
 echo Installing dependencies, this happens once and may take a minute...
-call npm install --production --no-audit --no-fund
+call npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 if %errorlevel% neq 0 (
-  echo [ERROR] npm install failed. Check your internet connection and try again.
+  echo [ERROR] Dependency installation failed. Check your internet connection and try again.
   pause
   exit /b 1
 )
@@ -40,14 +40,7 @@ if "%DEXPORT%"=="" set "DEXPORT=3002"
 echo [OK] Using port %DEXPORT% (change anytime later via the tray icon's Settings menu).
 
 echo.
-echo Opening firewall for port %DEXPORT% so phones/PCs on your WiFi can connect...
-netsh advfirewall firewall show rule name="LessonTracker3002" >nul 2>nul
-if %errorlevel% neq 0 (
-  netsh advfirewall firewall add rule name="LessonTracker3002" dir=in action=allow protocol=TCP localport=%DEXPORT% >nul
-  echo [OK] Firewall rule added.
-) else (
-  echo [OK] Firewall rule already exists.
-)
+echo Firewall settings are unchanged. Allow access only from trusted devices.
 
 echo.
 echo Generating the tray icon...
@@ -89,11 +82,6 @@ echo.
 echo The server now also starts automatically whenever you log in.
 echo Use stop.bat to stop it, or uninstall.bat to remove auto-start.
 echo.
-echo Also starting: the Landing Page - a front page listing DEX Labs and
-echo anything else running on this PC, reachable from any device on your
-echo WiFi at just the IP address above with NO port needed. If Windows
-echo asks for permission in a moment, that's for this (opening the
-echo firewall for it) - click Yes. Turn it off any time from the tray
-echo icon's right-click menu if you don't want it.
+echo The optional Landing Page can be toggled from the tray menu.
 echo.
 pause

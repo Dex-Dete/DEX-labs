@@ -1,5 +1,5 @@
 // Study subsystem. Fully self-contained, same isolation pattern as
-// airdrop.js/schedule.js/timers.js - own toast/api helpers, own state,
+// airdrop.js/timers.js - own toast/api helpers, own state,
 // no references to any other subsystem's code or data.
 //
 // 3 menus (like Clock's Timer/Alarm/Stopwatch tab shell):
@@ -1539,7 +1539,7 @@
   window.Study = { render, cleanup };
 
   // Self-register with app.js's generic subsystem dispatch, same
-  // mechanism ytdownload.js uses (see lib/subsystems-registry.js).
+  // mechanism sbm.js uses (see lib/subsystems-registry.js).
   window.DexSubsystems = window.DexSubsystems || {};
   window.DexSubsystems['study'] = { render, cleanup };
 })();

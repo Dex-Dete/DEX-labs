@@ -5,7 +5,7 @@
   document.getElementById('brand-home').addEventListener('click', () => {
     // v1.6.3: only setting location.hash here means "nothing happens"
     // when the hash is already '#/' - force a re-route in that case so
-    // the brand ALWAYS takes you home (and closes any CCTV viewer).
+    // the home page refreshes even when the URL stays the same.
     if (location.hash === '#/' || location.hash === '') route();
     else location.hash = '#/';
   });
@@ -450,10 +450,7 @@
   })();
 
   // ---------------- Router ----------------
-  // v1.3.2 perf fix: several subsystems (Clock, Study, YouTube
-  // Downloader, AirDrop, Standby Mode) run their own 1-15 second
-  // setInterval polls while their tab is open (live countdowns,
-  // focus-session status, download progress, etc). Each one already
+  // Stop per-view polling when switching tools.
   // cleared its OWN previous interval when re-entered - but nothing
   // stopped it when the user navigated AWAY to a completely different
   // subsystem instead. That meant leaving, say, a running Study focus
@@ -476,7 +473,6 @@
     try {
       if (id === 'timers' && window.Timers && typeof window.Timers.cleanup === 'function') window.Timers.cleanup();
       else if (id === 'study' && window.Study && typeof window.Study.cleanup === 'function') window.Study.cleanup();
-      else if (id === 'ytdownload' && window.YTDownload && typeof window.YTDownload.cleanup === 'function') window.YTDownload.cleanup();
       else if (id === 'airdrop' && window.Airdrop && typeof window.Airdrop.cleanup === 'function') window.Airdrop.cleanup();
       else {
         const generic = window.DexSubsystems && window.DexSubsystems[id];
@@ -485,16 +481,19 @@
     } catch (e) { /* never let a cleanup slip block navigation */ }
   }
 
-  // v1.6.3: live Study-session chip in the top bar. While a Study
-  // session (pomodoro or stopwatch) is running, a chip shows its live
-  // time on EVERY subsystem - CCTV included - so the running timer is
-  // never lost when you leave the Study tab. Tapping it jumps back to
-  // Study. The server is the source of truth (sessions tick
-  // server-side); this polls /api/study/active every 5s and ticks the
-  // display locally each second so it counts smoothly. It hides on the
-  // Study tab itself (Study has its own timer UI there).
-  const studyChip = document.getElementById('study-chip');
-  let studyChipView = null; // last GET /api/study/active + fetchedAt
+  // Fetch the three timer states together and tick the labels locally.
+  const chips = [
+    ['study', '📖', '#/study'],
+    ['rec', '🎥', '#/study/rec'],
+    ['paper', '📝', '#/study/paper'],
+  ].map(([key, icon, hash]) => {
+    const button = document.getElementById(key + '-chip');
+    button.addEventListener('click', () => { location.hash = hash; });
+    return { key, icon, button };
+  });
+  let sessions = {};
+  let fetchedAt = 0;
+  let refreshing = false;
   function fmtMsClock(ms) {
     const t = Math.max(0, Math.floor(ms / 1000));
     const h = Math.floor(t / 3600);
@@ -502,99 +501,35 @@
     const s = t % 60;
     return (h > 0 ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0');
   }
-  function updateStudyChip() {
-    if (!studyChip || !studyChipView || activeSubsystemId === 'study') {
-      if (studyChip) studyChip.hidden = true;
-      return;
+  function updateChips() {
+    if (document.hidden) return;
+    for (const { key, icon, button } of chips) {
+      const session = sessions[key];
+      button.hidden = !session || activeSubsystemId === 'study';
+      if (button.hidden) continue;
+      const delta = session.running ? Date.now() - fetchedAt : 0;
+      const pomodoro = session.method === 'pomodoro';
+      const time = pomodoro ? session.phaseRemainingMs - delta : session.elapsedMs + delta;
+      const symbol = pomodoro && session.phase !== 'study' ? '☕' : icon;
+      button.textContent = symbol + ' ' + session.subjectName + ' · ' + fmtMsClock(time);
+      button.title = button.textContent;
     }
-    const v = studyChipView;
-    const now = Date.now();
-    if (v.method === 'pomodoro') {
-      const rem = v.running ? Math.max(0, v.phaseRemainingMs - (now - v.fetchedAt)) : v.phaseRemainingMs;
-      studyChip.textContent = `${v.phase === 'study' ? '📖' : '☕'} ${v.subjectName} · ${fmtMsClock(rem)}`;
-      studyChip.title = `Study: ${v.subjectName} - ${v.phase} phase (cycle ${v.cyclesCompleted + 1}) - tap to open Study`;
-    } else {
-      const el = v.elapsedMs + (v.running ? (now - v.fetchedAt) : 0);
-      studyChip.textContent = `📖 ${v.subjectName} · ${fmtMsClock(el)}`;
-      studyChip.title = `Study stopwatch: ${v.subjectName} - tap to open Study`;
-    }
-    studyChip.hidden = false;
   }
-  async function refreshStudyChip() {
+  async function refreshChips() {
+    if (document.hidden || refreshing) return;
+    refreshing = true;
     try {
-      const res = await fetch('/api/study/active');
-      const d = await res.json();
-      studyChipView = d ? Object.assign({}, d, { fetchedAt: Date.now() }) : null;
-    } catch (e) { /* offline-tolerant - keep the last known view */ }
-    updateStudyChip();
+      sessions = await api('/api/study/live');
+      fetchedAt = Date.now();
+    } catch { /* keep the last known timers while offline */ }
+    finally { refreshing = false; }
+    updateChips();
   }
-  if (studyChip) {
-    studyChip.addEventListener('click', () => { location.hash = '#/study'; });
-    setInterval(refreshStudyChip, 5000);
-    setInterval(updateStudyChip, 1000);
-    window.addEventListener('hashchange', refreshStudyChip);
-    refreshStudyChip(); // show it right away on page load, no 5s wait
-  }
-
-  const recChip = document.getElementById('rec-chip');
-  let recChipView = null;
-  function updateRecChip() {
-    if (!recChip || !recChipView || activeSubsystemId === 'study') {
-      if (recChip) recChip.hidden = true;
-      return;
-    }
-    const v = recChipView;
-    const now = Date.now();
-    const el = v.elapsedMs + (v.running ? (now - v.fetchedAt) : 0);
-    recChip.textContent = `🎥 ${v.subjectName} · ${fmtMsClock(el)}`;
-    recChip.title = `Rec: ${v.subjectName} - ${el} elapsed - tap to open Rec`;
-    recChip.hidden = false;
-  }
-  async function refreshRecChip() {
-    try {
-      const res = await fetch('/api/study/rec/active');
-      const d = await res.json();
-      recChipView = d ? Object.assign({}, d, { fetchedAt: Date.now() }) : null;
-    } catch (e) { /* offline-tolerant */ }
-    updateRecChip();
-  }
-  if (recChip) {
-    recChip.addEventListener('click', () => { location.hash = '#/study/rec'; });
-    setInterval(refreshRecChip, 5000);
-    setInterval(updateRecChip, 1000);
-    window.addEventListener('hashchange', refreshRecChip);
-    refreshRecChip(); // show it right away on page load, no 5s wait
-  }
-
-  const paperChip = document.getElementById('paper-chip');
-  let paperChipView = null;
-  function updatePaperChip() {
-    if (!paperChip || !paperChipView || activeSubsystemId === 'study') {
-      if (paperChip) paperChip.hidden = true;
-      return;
-    }
-    const v = paperChipView;
-    const now = Date.now();
-    const el = v.elapsedMs + (v.running ? (now - v.fetchedAt) : 0);
-    paperChip.textContent = `📝 ${v.subjectName} · ${fmtMsClock(el)}`;
-    paperChip.title = `Paper: ${v.subjectName} - ${el} elapsed - tap to open Paper`;
-    paperChip.hidden = false;
-  }
-  async function refreshPaperChip() {
-    try {
-      const res = await fetch('/api/study/paper/active');
-      const d = await res.json();
-      paperChipView = d ? Object.assign({}, d, { fetchedAt: Date.now() }) : null;
-    } catch (e) { /* offline-tolerant */ }
-    updatePaperChip();
-  }
-  if (paperChip) {
-    paperChip.addEventListener('click', () => { location.hash = '#/study/paper'; });
-    setInterval(refreshPaperChip, 5000);
-    setInterval(updatePaperChip, 1000);
-    window.addEventListener('hashchange', refreshPaperChip);
-    refreshPaperChip(); // show it right away on page load, no 5s wait
-  }
+  setInterval(refreshChips, 5000);
+  setInterval(updateChips, 1000);
+  document.addEventListener('visibilitychange', refreshChips);
+  window.addEventListener('hashchange', refreshChips);
+  refreshChips();
 
   window.addEventListener('hashchange', route);
   window.addEventListener('DOMContentLoaded', route);
@@ -604,8 +539,11 @@
     return h.split('/').filter(Boolean);
   }
 
+  let navigation = 0;
   async function route() {
+    const current = ++navigation;
     const registry = await loadAndRenderNav();
+    if (current !== navigation) return;
     const hidden = new Set(registry.hiddenSubsystems || []);
     const parts = parseHash();
     try {
@@ -616,15 +554,16 @@
       // (otherwise nobody could ever reach the form that unblocks them).
       if (parts[0] !== 'settings' && window.Settings) {
         const ready = await window.Settings.isSetupComplete();
+        if (current !== navigation) return;
         if (!ready) {
           window.setSubsystem('settings');
           return window.Settings.render();
         }
       }
 
-      // AirDrop, Daily Schedule, Clock (id 'timers' - Timer/Alarm/
+      // AirDrop and Clock
       // Stopwatch menus, see public/js/timers.js), and Settings are
-      // separate feature modules (see /js/airdrop.js, /js/schedule.js,
+      // separate feature modules (see /js/airdrop.js,
       // /js/timers.js, /js/settings.js) - dispatch() just forwards to
       // them rather than reimplementing anything of their own. For
       // Clock, parts[1] (if present) is which of its 3 menus to open -
@@ -636,6 +575,7 @@
         const subsystemChanged = id !== activeSubsystemId;
         if (activeSubsystemId && subsystemChanged) stopSubsystemPolling(activeSubsystemId);
         activeSubsystemId = id;
+        updateChips();
         window.setSubsystem(id);
         // v1.3.7: retrigger the fade-in animation on #view ONLY when the
         // active subsystem actually changes (see .dex-view-anim in
@@ -653,7 +593,6 @@
         }
         if (id === 'lessons') return renderSubjects();
         if (id === 'airdrop') return window.Airdrop.render();
-        if (id === 'schedule') return window.Schedule.render();
         if (id === 'timers') return window.Timers.render(parts[1]);
         // v1.1.5: Study has its own Study/Stats/Calendar sub-tabs, same
         // "#/<id>/<subtab>" shape as Clock's Timer/Alarm/Stopwatch above -
@@ -702,7 +641,6 @@
       // "Lesson Tracker" when defaultLandingSubsystem was set to it.
       if (parts[0] === 'lessons') return dispatch('lessons');
       if (parts[0] === 'airdrop') return dispatch('airdrop');
-      if (parts[0] === 'schedule') return dispatch('schedule');
       if (parts[0] === 'timers') return dispatch('timers');
       if (parts[0] === 'subject') {
         if (activeSubsystemId && activeSubsystemId !== 'lessons') stopSubsystemPolling(activeSubsystemId);

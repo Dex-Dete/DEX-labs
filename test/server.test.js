@@ -50,11 +50,11 @@ async function request(route, method = 'GET', body, expected = 200, origin = mai
 test('both web shells and every main router load without background jobs', async () => {
   assert.equal(await request('/health'), 'ok');
   for (const origin of [main, landing]) assert.match(await request('/', 'GET', undefined, 200, origin), /<html/i);
-  for (const route of ['subjects', 'airdrop/files', 'schedule', 'timers', 'events', 'sbm/stats',
-    'todos', 'cctv/status', 'settings', 'study/subjects', 'ytdownload/jobs', 'backup/status']) {
+  for (const route of ['subjects', 'airdrop/files', 'timers', 'events', 'sbm/stats',
+    'todos', 'settings', 'study/subjects', 'study/live']) {
     await request('/api/' + route);
   }
-  assert.deepEqual(fs.readdirSync(path.join(app, 'tools-youtube')), []);
+  assert.equal(fs.existsSync(path.join(app, 'tools-youtube')), false);
 });
 
 test('fresh subject lists, concurrent writes and multipart attachment round trips', async () => {
@@ -93,6 +93,9 @@ test('study, recording and paper timers can pause, resume and cancel', async () 
     const url = '/api/study/' + type + 'active';
     await request(url + '/start', 'POST', { subjectId: id }, 201);
     assert.equal((await request(url)).subjectName, 'Science');
+    const live = await request('/api/study/live');
+    assert.equal(live[type.split('/')[0] || 'study'].subjectName, 'Science');
+    assert.equal((await request('/api/busy')).busy, true);
     assert.equal((await request(url + '/pause', 'POST')).running, false);
     assert.equal((await request(url + '/resume', 'POST')).running, true);
     await request(url + '/cancel', 'POST');
@@ -110,30 +113,30 @@ test('clock, scheduled tasks and landing site edits', async () => {
   await request('/api/sites/' + site.id, 'DELETE', undefined, 200, landing);
 });
 
-test('camera reorder retains omitted channels and rejects duplicates', async () => {
-  const store = require(path.join(app, 'lib/cctv-store.js'));
-  store.set({ channels: [1, 2, 3].map(id => ({ id })) });
-  const reorder = (channelOrder, code) => request('/api/cctv/reorder', 'POST', { channelOrder }, code);
-  await reorder(['3', '1'], 200);
-  await reorder(['2', '2'], 400);
-  await reorder([99], 400);
-  const status = await request('/api/cctv/status');
-  assert.deepEqual(status.channels.map(c => c.id), [3, 1, 2]);
-  assert.equal('password' in status, false);
+test('retired endpoints are absent and stale navigation defaults recover', async () => {
+  for (const route of ['cctv/status', 'backup/status', 'schedule', 'ytdownload/jobs']) {
+    await request('/api/' + route, 'GET', undefined, 404);
+  }
+  const config = require(path.join(app, 'lib/config-store.js'));
+  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos'];
+  config.set({ defaultLandingSubsystem: 'schedule', hiddenSubsystems: ['cctv', ...ids] });
+  const nav = await request('/api/settings/subsystems');
+  assert.deepEqual(nav.subsystems.map(s => s.id), ids);
+  assert.equal(nav.defaultLandingSubsystem, 'lessons');
+  assert.ok(!nav.hiddenSubsystems.includes('lessons'));
+  assert.ok(!nav.hiddenSubsystems.includes('cctv'));
+  assert.equal(config.get().defaultLandingSubsystem, 'schedule');
 });
 
-test('disk backup copies lesson records and omits backup credentials', async () => {
-  const store = require(path.join(app, 'lib/backup-store.js'));
-  if (process.platform !== 'win32') assert.throws(() => store.setDiskPath('D:\\backup'), /Windows/);
-  const dest = path.join(tmp, 'backup');
-  store.setDiskPath(dest);
-  assert.equal((await store.runDiskBackup()).ok, true);
-  const output = path.join(dest, 'DexLabsBackup');
-  assert.deepEqual(fs.readFileSync(path.join(output, 'db.json')), fs.readFileSync(path.join(app, 'data/db.json')));
-  assert.equal(fs.existsSync(path.join(output, 'backup.json')), false);
+test('first-run setup only needs AirDrop settings', async () => {
+  const saved = await request('/api/settings', 'PUT', { airdropMaxUsageGB: 10, airdropAutoCopy: false });
+  assert.equal(saved.setupComplete, true);
+  for (const key of ['schedule', 'cctv', 'ytdownload', 'backup']) {
+    assert.equal(fs.existsSync(path.join(app, 'data', key + '.json')), false);
+  }
 });
 
-test('CLI exits on port conflict before downloading tools or starting backups', () => {
+test('CLI exits on port conflict without starting background tasks', () => {
   for (const script of ['server.js', 'landing-page/server.js']) {
     const port = new URL(main).port;
     const result = spawnSync(process.execPath, [path.join(app, script)], {
@@ -142,5 +145,34 @@ test('CLI exits on port conflict before downloading tools or starting backups', 
     });
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /EADDRINUSE/);
+  }
+});
+
+test('stale Windows paths on Linux use the local AirDrop directory', {
+  skip: process.platform !== 'linux',
+}, async () => {
+  const config = require(path.join(app, 'lib/config-store.js'));
+  const store = require(path.join(app, 'lib/airdrop-store.js'));
+  const legacy = 'D:\\Shared';
+  config.set({ airdropSaveLocation: legacy });
+  assert.equal(store.getFilesDir(), path.join(app, 'uploads-airdrop'));
+  assert.equal((await request('/api/settings')).airdropSaveLocation, '');
+  assert.equal(config.get().airdropSaveLocation, legacy);
+  await request('/api/settings', 'PUT', { airdropMaxUsageGB: 10, airdropSaveLocation: legacy }, 400);
+});
+
+test('retired data survives startup and leftover scripts are not loaded', async () => {
+  const html = await request('/');
+  const files = ['schedule', 'backup', 'cctv', 'ytdownload'];
+  for (const file of files) {
+    assert.ok(!html.includes('/js/' + file + '.js'));
+    fs.writeFileSync(path.join(app, 'data', file + '.json'), '{"saved":true}');
+  }
+  const proc = spawnSync(process.execPath, ['-e', 'require("./server")'], {
+    cwd: app, timeout: 10000, encoding: 'utf8',
+  });
+  assert.equal(proc.status, 0, proc.stderr);
+  for (const file of files) {
+    assert.equal(fs.readFileSync(path.join(app, 'data', file + '.json'), 'utf8'), '{"saved":true}');
   }
 });

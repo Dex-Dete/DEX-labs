@@ -1,7 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync, spawn } = require('node:child_process');
@@ -19,28 +18,6 @@ test('one source tree, consistent package metadata and both platform launchers',
     'install.sh', 'start.sh', 'tray.py', 'update.sh', 'linux/common.sh']) {
     assert.ok(fs.statSync(path.join(root, file)).size, file);
   }
-});
-
-test('browser camera view handles numeric timers and navigation during status requests', async () => {
-  let next = 0;
-  const timers = new Map();
-  const element = { querySelectorAll: () => [], addEventListener() {} };
-  const window = {};
-  vm.runInNewContext(fs.readFileSync(path.join(root, 'public/js/cctv.js'), 'utf8'), {
-    window,
-    document: { getElementById: () => element, addEventListener() {} },
-    fetch: async () => ({ ok: true, json: async () => ({ configured: true, channels: [] }) }),
-    setInterval(callback, ms) { timers.set(++next, ms); return next; },
-    clearInterval(id) { timers.delete(id); },
-  });
-  const camera = window.DexSubsystems.cctv;
-  await camera.render();
-  await camera.render();
-  assert.deepEqual([...timers.values()].sort((a, b) => a - b), [3000, 30000]);
-  const pending = camera.render();
-  camera.cleanup();
-  await pending;
-  assert.equal(timers.size, 0);
 });
 
 test('Linux launcher respects configured ports and ignores stale PIDs', {
@@ -71,4 +48,36 @@ test('Linux launcher respects configured ports and ignores stale PIDs', {
   fs.writeFileSync(path.join(dir, '.run/server.pid'), String(owned.pid));
   bash('bash stop.sh');
   assert.equal(await exited, 'SIGTERM');
+});
+
+test('Windows stop helper targets only the current installation', {
+  skip: process.platform !== 'win32', timeout: 20000,
+}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'DEX Labs test '));
+  const children = [];
+  t.after(async () => {
+    for (const child of children) {
+      if (child.exitCode === null && child.signalCode === null) {
+        const done = new Promise(resolve => child.once('close', resolve));
+        child.kill();
+        await done;
+      }
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const helper = path.join(dir, 'stop-managed.ps1');
+  fs.copyFileSync(path.join(root, 'stop-managed.ps1'), helper);
+  for (const folder of [dir, path.join(dir, 'other')]) {
+    fs.mkdirSync(folder, { recursive: true });
+    const file = path.join(folder, 'server.js');
+    fs.writeFileSync(file, 'setInterval(() => {}, 10000)');
+    const child = spawn(process.execPath, [file]);
+    children.push(child);
+    await new Promise(resolve => child.once('spawn', resolve));
+  }
+  const exited = new Promise(resolve => children[0].once('exit', resolve));
+  execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', helper, '-Target', 'Server']);
+  await exited;
+  assert.equal(children[1].exitCode, null);
+  process.kill(children[1].pid, 0);
 });
