@@ -20,13 +20,19 @@ const DB_PATH = path.join(__dirname, 'data', 'db.json');
 // anything tries to read it."
 const DATA_DIR = path.join(__dirname, 'data');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-if (!fs.existsSync(DB_PATH)) fs.writeFileSync(DB_PATH, JSON.stringify({ subjects: [] }, null, 2), 'utf-8');
+if (!fs.existsSync(DB_PATH)) fs.writeFileSync(DB_PATH, JSON.stringify({ subjects: [], lessons: [], tutes: [] }, null, 2), 'utf-8');
 
 let writeQueue = Promise.resolve();
 
 function read() {
   const raw = fs.readFileSync(DB_PATH, 'utf-8');
-  return JSON.parse(raw);
+  const data = JSON.parse(raw);
+  // Early fresh installations initialized only subjects.
+  for (const key of ['subjects', 'lessons', 'tutes']) {
+    if (!(key in data)) data[key] = [];
+    if (!Array.isArray(data[key])) throw new Error(`Invalid lesson database field: ${key}`);
+  }
+  return data;
 }
 
 function write(data) {

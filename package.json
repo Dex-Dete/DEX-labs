@@ -1,18 +1,20 @@
 {
-    "name":  "dex-labs",
-    "version": "1.6.4",
-    "description":  "DEX Labs - a personal local-network site with pluggable subsystems: Lesson Tracker (YouTube lessons + tute files by subject/grade), AirDrop (LAN file share), Daily Schedule, Clock (Timer/Alarm/Stopwatch/Events), a YouTube Downloader, Study (subjects, Stopwatch/Pomodoro focus sessions, stats, a year heatmap), To-Do (a tick-off list you can schedule on calendar days and see in Standby Mode), Standby Mode, and CCTV (live feeds from a Hikvision DVR on your WiFi, no login needed). Runs as a Windows system tray application.",
-    "main":  "server.js",
-    "engines":  {
-                    "node":  "\u003e=18.0.0"
-                },
-    "scripts":  {
-                    "start":  "node server.js"
-                },
-    "license":  "UNLICENSED",
-    "dependencies":  {
-                         "express":  "^4.19.2",
-                         "multer":  "^1.4.5-lts.1",
-                         "@distube/ytpl":  "^1.2.4"
-                     }
+  "name": "dex-labs",
+  "version": "1.6.4",
+  "description": "DEX Labs productivity and study tools for Windows and Linux",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/platform.test.js test/server.test.js",
+    "start:landing": "node landing-page/server.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@distube/ytpl": "^1.2.4",
+    "express": "^4.19.2",
+    "multer": "^2.5.0"
+  }
 }

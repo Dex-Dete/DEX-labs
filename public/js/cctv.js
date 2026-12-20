@@ -198,7 +198,6 @@
         await api('/api/cctv/status');
       } catch (e) { /* ignore */ }
     }, 3000);
-    keepAliveTimer.unref();
   }
   function stopKeepAlive() {
     if (keepAliveTimer) clearInterval(keepAliveTimer);
@@ -459,7 +458,10 @@
     return status;
   }
 
+  let generation = 0;
   async function renderSub() {
+    const current = ++generation;
+    stopKeepAlive();
     clearInterval(pollTimer);
     pollTimer = null;
     const crumbs = document.getElementById('crumbs');
@@ -468,6 +470,7 @@
 
     view.innerHTML = '<div class="empty-state">Loading cameras…</div>';
     await loadStatus();
+    if (current !== generation) return;
 
     const configured = status && status.configured;
     if (!configured) {
@@ -495,6 +498,7 @@
     pollTimer = setInterval(async () => {
       const prevLive = (status && status.channels || []).filter((c) => c.enabled).length;
       await loadStatus();
+      if (current !== generation) return;
       const nextLive = (status && status.channels || []).filter((c) => c.enabled).length;
       if (status && status.configured && prevLive !== nextLive && !document.querySelector('.cctv-fs')) renderSub();
     }, 30000);
@@ -503,7 +507,11 @@
     startKeepAlive();
   }
   // Stop keep-alive when leaving CCTV tab
-  function cleanupKeepAlive() {
+  function cleanup() {
+    generation++;
+    clearInterval(pollTimer);
+    pollTimer = null;
+    if (fsOpen) closeFullscreen();
     stopKeepAlive();
   }
 
@@ -532,8 +540,8 @@
     render: renderSub,
     setupFormHtml,
     wireSetupPanel,
-    cleanup: () => { clearInterval(pollTimer); pollTimer = null; stopKeepAlive(); if (fsOpen) closeFullscreen(); },
+    cleanup,
   };
   window.DexSubsystems = window.DexSubsystems || {};
-  window.DexSubsystems['cctv'] = { render: renderSub, cleanup: () => { clearInterval(pollTimer); pollTimer = null; stopKeepAlive(); if (fsOpen) closeFullscreen(); } };
+  window.DexSubsystems['cctv'] = { render: renderSub, cleanup };
 })();

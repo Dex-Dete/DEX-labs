@@ -99,13 +99,18 @@ router.post('/reorder', async (req, res) => {
     const oldChannels = cfg.channels || [];
     const idMap = new Map(oldChannels.map((c) => [c.id, c]));
     const newChannels = [];
+    const seen = new Set();
     for (const id of channelOrder) {
       const ch = idMap.get(Number(id));
-      if (ch) newChannels.push(ch);
+      if (!ch || seen.has(ch.id)) {
+        return res.status(400).json({ error: 'Use each known channel ID at most once.' });
+      }
+      seen.add(ch.id);
+      newChannels.push(ch);
     }
     // Add any channels not in the order at the end
     for (const c of oldChannels) {
-      if (!newChannels.some((n) => n.id === c.id)) {
+      if (!seen.has(c.id)) {
         newChannels.push(c);
       }
     }

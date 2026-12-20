@@ -37,14 +37,32 @@ router.post('/disk/run-now', async (req, res) => {
   } catch (e) { handleError(res, e, 500); }
 });
 
-// Opens a native Windows folder-browser dialog (same
+// Opens a native folder-browser dialog so picking a backup folder
+// doesn't require typing an exact path. On Windows this is the same
 // System.Windows.Forms approach tray.ps1 already uses for its own
-// OpenFileDialog) so picking a backup folder doesn't require typing an
-// exact path. Windows-only by nature (spawns powershell.exe) - if that
-// fails for any reason (not on Windows, PowerShell unavailable, dialog
-// cancelled), the frontend just falls back to the plain text field,
-// nothing breaks.
+// OpenFileDialog; on Linux it uses `zenity --file-selection --directory`
+// (the standard GTK folder picker - present by default on many distros
+// and easy to add on Fedora via `sudo dnf install zenity`, which
+// install.sh does automatically). Either way, if the picker isn't
+// available for any reason (not on Windows/Linux, the tool isn't
+// installed, dialog cancelled), the frontend just falls back to the
+// plain text field - nothing breaks.
 router.post('/disk/browse', (req, res) => {
+  if (process.platform === 'linux') {
+    execFile('zenity', [
+      '--file-selection',
+      '--directory',
+      '--title=Choose a DEX Labs backup folder - pick somewhere OTHER than the DEX Labs app folder',
+    ], { timeout: 120000 }, (err, stdout) => {
+      if (err) {
+        return res.status(500).json({ error: 'Could not open a folder picker on this device (zenity not installed?) - type the path in below instead.' });
+      }
+      const picked = (stdout || '').trim();
+      if (!picked) return res.status(400).json({ error: 'No folder was selected.' });
+      res.json({ path: picked });
+    });
+    return;
+  }
   const script = [
     'Add-Type -AssemblyName System.Windows.Forms',
     '$f = New-Object System.Windows.Forms.FolderBrowserDialog',

@@ -1,8 +1,12 @@
 # DEX Labs
 
-A private personal website that runs on your own Windows PC and is
-reachable from any phone or PC on your home WiFi. No cloud, no accounts,
-no internet exposure - everything stays on your own network.
+DEX Labs is a self-hosted productivity and study app for Windows and Linux.
+Both platforms use the same JavaScript source. See the [Linux guide](LINUX-README.md)
+and [development and test notes](docs/stabilization.md).
+
+Use a trusted private network. The services do not require an application login.
+For local development, set `DEX_HOST=127.0.0.1` before launching either service.
+Media tools, playlist imports, update checks and optional Drive backups can use the internet.
 
 DEX Labs itself is just a shell; the actual features are independent
 **subsystems** plugged into it, switchable from the top nav bar:
@@ -92,14 +96,14 @@ Exit.
 
 ---
 
-## Requirements
+## Windows requirements
 
 - Windows 10/11
 - [Node.js LTS](https://nodejs.org) (free, one-time install)
 - That's it - everything else DEX Labs needs is either built into
   Windows (PowerShell, .NET) or installed automatically by `install.bat`.
 
-## Installation
+## Windows installation
 
 1. Install [Node.js LTS](https://nodejs.org) if you haven't already.
 2. Download/clone this repository anywhere on your PC.
@@ -258,8 +262,7 @@ actively maintained against YouTube's frequent changes.
   already does, so the watchdog/auto-updater won't interrupt one.
 - If `ffmpeg` auto-download is ever re-enabled: it's built in for Windows
   and macOS only. On Linux, install `ffmpeg` yourself via your package
-  manager first (this project's actual target platform is Windows, per
-  the Requirements section above).
+  manager first.
 
 ## Project structure
 

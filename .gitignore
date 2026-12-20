@@ -24,3 +24,9 @@ DEX-Labs-*.zip
 .idea/
 .DS_Store
 Thumbs.db
+
+# Linux process state and locally provisioned tools
+.run/
+tools-youtube/
+__pycache__/
+.test-*/

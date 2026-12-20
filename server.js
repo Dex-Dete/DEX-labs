@@ -1,14 +1,3 @@
-// Log anything that would otherwise crash the process silently in the
-// background (run-hidden.vbs redirects console output to logs.txt) -
-// without this, a startup failure just looks like "nothing works" with
-// zero clue why.
-process.on('uncaughtException', (err) => {
-  console.error('[FATAL] Uncaught exception:', err && err.stack || err);
-});
-process.on('unhandledRejection', (err) => {
-  console.error('[FATAL] Unhandled promise rejection:', err && err.stack || err);
-});
-
 const fs = require('fs');
 const express = require('express');
 const path = require('path');
@@ -290,18 +279,38 @@ app.get('/api/busy', async (req, res) => {
   res.json({ busy: reasons.length > 0, activeUploads, timersActive, downloadsActive, studying, recording, reasons });
 });
 
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`DEX Labs v${VERSION} running: http://localhost:${PORT}`);
-  console.log(`  Subsystems: Lesson Tracker, AirDrop, Daily Schedule, Clock, YouTube Downloader, Study, CCTV, Backup`);
-  const nets = os.networkInterfaces();
-  for (const name of Object.keys(nets)) {
-    for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal) {
-        console.log(`  On your WiFi/LAN:  http://${net.address}:${PORT}`);
+// Importing the app mounts routes without listening or launching maintenance jobs.
+module.exports = app;
+
+if (require.main === module) {
+  const host = process.env.DEX_HOST || '0.0.0.0';
+  const server = app.listen(PORT, host, () => {
+    console.log(`DEX Labs v${VERSION} running: http://localhost:${PORT}`);
+    console.log(`  Subsystems: Lesson Tracker, AirDrop, Daily Schedule, Clock, YouTube Downloader, Study, CCTV, Backup`);
+    const nets = host === '0.0.0.0' ? os.networkInterfaces() : {};
+    for (const name of Object.keys(nets)) {
+      for (const net of nets[name]) {
+        if (net.family === 'IPv4' && !net.internal) {
+          console.log(`  On your WiFi/LAN:  http://${net.address}:${PORT}`);
+        }
       }
     }
-  }
 
+    startMaintenance();
+  });
+  server.on('error', (err) => {
+    console.error('[FATAL] Server failed to start:', err);
+    process.exitCode = 1;
+  });
+
+  // Don't let Node's default timeouts cut off very large (multi-GB) uploads
+  // on a slow LAN/WiFi connection.
+  server.requestTimeout = 0;
+  server.headersTimeout = 0;
+  server.timeout = 0;
+}
+
+function startMaintenance() {
   // v1.2.0: restore-from-Drive check, using the "was data/ empty"
   // snapshot taken at the very top of this file (before any store could
   // auto-create its own default file). Runs once, after the server is
@@ -318,71 +327,58 @@ const server = app.listen(PORT, '0.0.0.0', () => {
       }
     })
     .catch((e) => console.error('[backup] Startup Drive restore check failed:', e && e.message));
-});
 
-server.on('error', (err) => {
-  console.error('[FATAL] Server failed to start:', err && err.stack || err);
-  if (err && err.code === 'EADDRINUSE') {
-    console.error(`Port ${PORT} is already in use - is the server already running? Try stop.bat first.`);
-  }
-});
+  // AirDrop files self-destruct after 1 hour. Sweep for expired ones once a
+  // minute, and once right at startup in case the server was off when some
+  // expired.
+  airdropStore.cleanupExpired().catch((e) => console.error('AirDrop startup cleanup error:', e));
+  setInterval(() => {
+    airdropStore.cleanupExpired().catch((e) => console.error('AirDrop cleanup error:', e));
+  }, 60 * 1000).unref();
 
-// Don't let Node's default timeouts cut off very large (multi-GB) uploads
-// on a slow LAN/WiFi connection.
-server.requestTimeout = 0;
-server.headersTimeout = 0;
-server.timeout = 0;
+  // v1.5.0: AirDrop clipboard clips self-destruct after 30 minutes - swept
+  // in the same once-a-minute pass as the AirDrop files (see
+  // lib/clips-store.js).
+  clipsStore.cleanupExpired().catch((e) => console.error('Clips startup cleanup error:', e));
+  setInterval(() => {
+    clipsStore.cleanupExpired().catch((e) => console.error('Clips cleanup error:', e));
+  }, 60 * 1000).unref();
 
-// AirDrop files self-destruct after 1 hour. Sweep for expired ones once a
-// minute, and once right at startup in case the server was off when some
-// expired.
-airdropStore.cleanupExpired().catch((e) => console.error('AirDrop startup cleanup error:', e));
-setInterval(() => {
-  airdropStore.cleanupExpired().catch((e) => console.error('AirDrop cleanup error:', e));
-}, 60 * 1000).unref();
+  // Timers/alarms are server-authoritative - check every second for any
+  // that just expired (triggers the loud server-side beep) or are still
+  // ringing (keeps re-beeping until dismissed).
+  setInterval(() => {
+    timersStore.tick().catch((e) => console.error('Timers tick error:', e));
+  }, 1000).unref();
 
-// v1.5.0: AirDrop clipboard clips self-destruct after 30 minutes - swept
-// in the same once-a-minute pass as the AirDrop files (see
-// lib/clips-store.js).
-clipsStore.cleanupExpired().catch((e) => console.error('Clips startup cleanup error:', e));
-setInterval(() => {
-  clipsStore.cleanupExpired().catch((e) => console.error('Clips cleanup error:', e));
-}, 60 * 1000).unref();
+  // YouTube Downloader: make sure yt-dlp/ffmpeg are set up in the
+  // background right away (so the first real visit to the page isn't the
+  // one waiting on a multi-minute ffmpeg download), keep checking yt-dlp
+  // for updates periodically (YouTube breaks it often - see
+  // PROJECT_BRIEFING), and sweep old finished downloads nobody grabbed.
+  ytdownloadStore.ensureTools().catch((e) => console.error('[ytdownload] initial tool setup failed (will retry when the page is used):', e.message));
+  setInterval(() => {
+    ytdownloadStore.maybeSelfUpdateYtdlp().catch((e) => console.error('[ytdownload] self-update check error:', e));
+  }, 30 * 60 * 1000).unref();
+  setInterval(() => {
+    ytdownloadStore.cleanupOldFiles().catch((e) => console.error('[ytdownload] cleanup error:', e));
+  }, 60 * 60 * 1000).unref();
 
-// Timers/alarms are server-authoritative - check every second for any
-// that just expired (triggers the loud server-side beep) or are still
-// ringing (keeps re-beeping until dismissed).
-setInterval(() => {
-  timersStore.tick().catch((e) => console.error('Timers tick error:', e));
-}, 1000).unref();
+  // v1.2.0: disk backup every 3 minutes, Google Drive backup every 30 -
+  // both are safe, cheap no-ops when not configured/linked (see
+  // lib/backup-store.js), so these timers can just always run rather than
+  // needing to know here whether either target is actually set up. Also
+  // run each once immediately at startup (same "don't make the person
+  // wait a full cycle to find out it works" reasoning as AirDrop's cleanup
+  // and the YouTube Downloader's tool setup above) - harmless if nothing
+  // is configured yet.
+  backupStore.runDiskBackup().catch((e) => console.error('[backup] initial disk backup error:', e && e.message));
+  setInterval(() => {
+    backupStore.runDiskBackup().catch((e) => console.error('[backup] disk backup error:', e && e.message));
+  }, 3 * 60 * 1000).unref();
 
-// YouTube Downloader: make sure yt-dlp/ffmpeg are set up in the
-// background right away (so the first real visit to the page isn't the
-// one waiting on a multi-minute ffmpeg download), keep checking yt-dlp
-// for updates periodically (YouTube breaks it often - see
-// PROJECT_BRIEFING), and sweep old finished downloads nobody grabbed.
-ytdownloadStore.ensureTools().catch((e) => console.error('[ytdownload] initial tool setup failed (will retry when the page is used):', e.message));
-setInterval(() => {
-  ytdownloadStore.maybeSelfUpdateYtdlp().catch((e) => console.error('[ytdownload] self-update check error:', e));
-}, 30 * 60 * 1000).unref();
-setInterval(() => {
-  ytdownloadStore.cleanupOldFiles().catch((e) => console.error('[ytdownload] cleanup error:', e));
-}, 60 * 60 * 1000).unref();
-
-// v1.2.0: disk backup every 3 minutes, Google Drive backup every 30 -
-// both are safe, cheap no-ops when not configured/linked (see
-// lib/backup-store.js), so these timers can just always run rather than
-// needing to know here whether either target is actually set up. Also
-// run each once immediately at startup (same "don't make the person
-// wait a full cycle to find out it works" reasoning as AirDrop's cleanup
-// and the YouTube Downloader's tool setup above) - harmless if nothing
-// is configured yet.
-backupStore.runDiskBackup().catch((e) => console.error('[backup] initial disk backup error:', e && e.message));
-setInterval(() => {
-  backupStore.runDiskBackup().catch((e) => console.error('[backup] disk backup error:', e && e.message));
-}, 3 * 60 * 1000).unref();
-
-backupStore.runDriveBackup().catch((e) => console.error('[backup] initial Drive backup error:', e && e.message));
-setInterval(() => {
-  backupStore.runDriveBackup().catch((e) => console.error('[backup] Drive backup error:', e && e.message));
-}, 30 * 60 * 1000).unref();
+  backupStore.runDriveBackup().catch((e) => console.error('[backup] initial Drive backup error:', e && e.message));
+  setInterval(() => {
+    backupStore.runDriveBackup().catch((e) => console.error('[backup] Drive backup error:', e && e.message));
+  }, 30 * 60 * 1000).unref();
+}
