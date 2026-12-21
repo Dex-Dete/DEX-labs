@@ -1,3 +1,9 @@
+# DEX Labs v1.13.0 - Changes
+
+- Added native browser sharing for individual files, selections and clipboard clips, including the iPhone system share sheet on supported browsers over HTTPS.
+- Added photo and video selection, upload batches, storage checks, refresh controls and Unicode filename support.
+- Fixed Apple layout clipboard actions and countdowns. Refresh preserves drafts in both layouts.
+
 # DEX Labs v1.12.1 - Changes
 
 Save a finished playlist as one ZIP, or collect the ready files from a partial download. Archives stream directly to the browser. Individual file downloads remain available.

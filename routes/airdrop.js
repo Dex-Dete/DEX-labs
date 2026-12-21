@@ -1,4 +1,4 @@
-// AirDrop-style LAN file share. Anyone on the same WiFi can drop a file
+// AirDrop-style LAN file share. Any signed-in device can drop a file
 // in and grab it from any other device for 1 hour, then it's deleted
 // automatically. Intentionally has nothing to do with the Lesson Tracker
 // data model - it's a separate little tool that happens to live on the
@@ -12,33 +12,23 @@ const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { randomUUID } = require('node:crypto');
 const { spawn } = require('child_process');
 
 const store = require('../lib/airdrop-store');
 const clipsStore = require('../lib/clips-store');
 const config = require('../lib/config-store');
 
-function sanitizeFilename(name) {
-  return name.replace(/[/\\?%*:|"<>]/g, '_').slice(0, 200);
-}
-
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, store.getFilesDir()),
   filename: (req, file, cb) => {
-    const safe = sanitizeFilename(file.originalname);
-    const stored = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;
+    // Leave room for the unique prefix on filesystems with a 255-byte limit.
+    const chars = Array.from(file.originalname.replace(/[/\\?%*:|"<>]/g, '_')).slice(0, 190);
+    while (Buffer.byteLength(chars.join('')) > 200) chars.pop();
+    const stored = randomUUID() + '_' + chars.join('');
     cb(null, stored);
   },
 });
-// multer's own `limits.fileSize` has to be a fixed number (no function
-// form), so it can't track the user-configurable cap directly. Give it a
-// generous 200GB sanity ceiling just to stop truly runaway uploads, and
-// enforce the REAL (configurable, v1.0.5) cap manually below, after
-// multer has streamed the file - same pattern as the existing combined-
-// total check, just also covering the single-file case now that the cap
-// isn't a fixed constant multer can be told about upfront.
-const upload = multer({ storage, limits: { fileSize: 200 * 1024 * 1024 * 1024 } });
-
 const router = express.Router();
 
 router.get('/files', async (req, res) => {
@@ -60,11 +50,14 @@ router.get('/files', async (req, res) => {
 });
 
 router.post('/upload', (req, res) => {
+  const maxSize = Math.min(store.getCapBytes(), 200 * 1024 ** 3);
+  const upload = multer({ storage, defParamCharset: 'utf8', limits: { fileSize: maxSize + 1 } });
   upload.array('files', 20)(req, res, async (err) => {
     if (err) {
       if (err.code === 'LIMIT_FILE_SIZE') {
-        return res.status(400).json({ error: `That file is larger than AirDrop's absolute sanity limit (200GB).` });
+        return res.status(400).json({ error: `File exceeds the AirDrop limit of ${maxSize / 1024 ** 3} GB.` });
       }
+      if (err.code === 'LIMIT_UNEXPECTED_FILE') return res.status(400).json({error:'Send up to 20 files per request.'});
       console.error(err);
       return res.status(500).json({ error: 'Upload failed' });
     }
@@ -111,6 +104,7 @@ router.get('/files/:id/download', async (req, res) => {
   if (!file) return res.status(404).send('This file has expired or was removed.');
   const filePath = path.join(store.getFilesDir(), file.storedName);
   if (!fs.existsSync(filePath)) return res.status(404).send('File missing on disk');
+  res.set({ 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff' });
   res.download(filePath, file.originalName);
 });
 

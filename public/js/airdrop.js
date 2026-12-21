@@ -15,6 +15,7 @@
 //     + composer). Same backend data either way.
 (() => {
   const toastEl = document.getElementById('toast');
+  let generation = 0;
   let countdownTimer = null;
   let autoRefreshTimer = null;
   let currentFiles = [];
@@ -80,7 +81,8 @@
       };
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300) {
-          resolve(JSON.parse(xhr.responseText));
+          try { resolve(JSON.parse(xhr.responseText)); }
+          catch { reject(new Error('Upload could not be confirmed. Refresh to check.')); }
         } else {
           let msg = 'Upload failed';
           try { msg = JSON.parse(xhr.responseText).error || msg; } catch (e) {}
@@ -93,6 +95,9 @@
   }
 
   function stopTimers() {
+    generation++;
+    shareDialog?.close();
+    selected.clear();
     if (countdownTimer) clearInterval(countdownTimer);
     if (autoRefreshTimer) clearInterval(autoRefreshTimer);
     countdownTimer = null;
@@ -134,6 +139,7 @@
             </div>
             <div class="airdrop-clip-text">${escapeHtml(c.text)}</div>
             <div class="airdrop-clip-actions">
+              ${canShare() ? `<button class="drop-clip-share" data-id="${c.id}">Share</button>` : ''}
               <button class="airdrop-clip-copy" data-id="${c.id}">Copy</button>
               <button class="airdrop-clip-del" data-id="${c.id}" title="Delete now">✕</button>
             </div>
@@ -144,7 +150,7 @@
       <div class="airdrop-clips-panel">
         <div class="airdrop-clips-title">Clipboard <span class="hint">(text pasted from a phone, auto-deletes after 30 minutes)</span></div>
         ${clipComposerHtml()}
-        ${autoCopyEnabled ? '<div class="airdrop-clip-autocopy-hint">Newest clip is automatically copied to the PC running DEX Labs - just paste on the PC.</div>' : ''}
+        ${autoCopyEnabled ? '<div class="airdrop-clip-autocopy-hint">DEX Labs tries to copy new clips to the server clipboard.</div>' : ''}
         <div class="airdrop-clips-list">${list}</div>
       </div>
     `;
@@ -186,13 +192,21 @@
     });
     const wrap = document.getElementById('airdrop-clips-wrap');
     if (wrap) {
-      wrap.querySelectorAll('.airdrop-clip-copy').forEach((btn) => {
+      wrap.querySelectorAll('.airdrop-clip-copy,.apple-clip-copy').forEach((btn) => {
         btn.addEventListener('click', () => copyClipText(btn.dataset.id));
       });
-      wrap.querySelectorAll('.airdrop-clip-del').forEach((btn) => {
+      wrap.querySelectorAll('.drop-clip-share').forEach(btn => {
+        btn.onclick = () => {
+          const clip = currentClips.find(c => c.id === btn.dataset.id);
+          if (clip) share({text:clip.text});
+        };
+      });
+      wrap.querySelectorAll('.airdrop-clip-del,.apple-clip-del').forEach((btn) => {
         btn.addEventListener('click', async () => {
-          await api(`/api/airdrop/clips/${btn.dataset.id}`, { method: 'DELETE' });
-          loadClips();
+          try {
+            await api(`/api/airdrop/clips/${btn.dataset.id}`, { method: 'DELETE' });
+            loadClips();
+          } catch (e) { showToast(e.message); }
         });
       });
     }
@@ -236,9 +250,21 @@
 
   async function loadClips() {
     try {
+      const wrap = document.getElementById('airdrop-clips-wrap');
       const data = await api('/api/airdrop/clips');
+      if (!wrap?.isConnected) return;
+      const old = wrap.querySelector('textarea');
+      if (old && data.clips.map(c=>c.id).join() === currentClips.map(c=>c.id).join()) return;
+      const draft = old?.value;
+      const focused = old && document.activeElement === old;
       currentClips = (data.clips || []).map((c, i) => ({ ...c, isNewest: i === 0 }));
       renderClips();
+      const next = wrap.querySelector('textarea');
+      if (draft) next.value = draft;
+      if (focused) {
+        next.focus({preventScroll:true});
+        next.setSelectionRange(old.selectionStart,old.selectionEnd);
+      }
     } catch (e) { /* not critical - clips just don't update */ }
   }
 
@@ -246,10 +272,10 @@
     const wrap = document.getElementById('airdrop-clips-wrap');
     if (!wrap) return;
     let anyExpired = false;
-    wrap.querySelectorAll('.airdrop-clip').forEach((row) => {
+    wrap.querySelectorAll('.airdrop-clip,.apple-clip-bubble').forEach((row) => {
       const expiresAt = Number(row.dataset.expires);
       const remaining = expiresAt - Date.now();
-      const el = row.querySelector('.airdrop-clip-time');
+      const el = row.querySelector('.airdrop-clip-time,.apple-clip-time');
       if (el) el.textContent = `${fmtRemaining(remaining)} left`;
       if (remaining <= 0) anyExpired = true;
     });
@@ -257,11 +283,7 @@
   }
 
   // ---------------- Apple-style AirDrop window (v1.5.0) ----------------
-  // A macOS-AirDrop look over the SAME backend data: a "device" row
-  // (the PC running DEX Labs as the receiving device), incoming clips
-  // as chat-style bubbles from the phone, and the file dropzone/list
-  // inside a Mac-like share window. Purely presentation - files and
-  // clips are identical to classic mode.
+  // Both layouts use the same transfers and clipboard store.
   function renderAppleClips() {
     const wrap = document.getElementById('airdrop-clips-wrap');
     if (!wrap) return;
@@ -274,24 +296,25 @@
             </div>
             <div class="apple-clip-text">${escapeHtml(c.text)}</div>
             <div class="apple-clip-actions">
+              ${canShare() ? `<button class="drop-clip-share" data-id="${c.id}">Share</button>` : ''}
               <button class="apple-clip-copy" data-id="${c.id}">Copy</button>
               <button class="apple-clip-del" data-id="${c.id}" title="Delete now">✕</button>
             </div>
           </div>
         `).join('')
-      : '<div class="apple-clip-empty">Nothing received yet. Paste text on your phone below and it flies over here.</div>';
+      : '<div class="apple-clip-empty">Clips appear here for 30 minutes.</div>';
     wrap.innerHTML = `
       <div class="apple-clips-panel">
-        <div class="apple-clips-title">Received</div>
+        <div class="apple-clips-title">Clipboard</div>
         <div class="apple-clips-bubbles">${bubbles}</div>
         <div class="apple-composer">
-          <textarea id="airdrop-clip-text" maxlength="2000" rows="2" placeholder="Paste text here and send - like AirDrop to your PC…"></textarea>
+          <textarea id="airdrop-clip-text" maxlength="2000" rows="2" placeholder="Paste or type text to share…"></textarea>
           <div class="apple-composer-row">
             <button class="btn secondary" id="airdrop-clip-read">Paste from this device</button>
             <button class="btn apple-send" id="airdrop-clip-send">Send</button>
           </div>
         </div>
-        ${autoCopyEnabled ? '<div class="airdrop-clip-autocopy-hint">Newest clip is automatically copied to the PC running DEX Labs - just paste on the PC.</div>' : ''}
+        ${autoCopyEnabled ? '<div class="airdrop-clip-autocopy-hint">DEX Labs tries to copy new clips to the server clipboard.</div>' : ''}
       </div>
     `;
     wireClipUi();
@@ -299,16 +322,103 @@
 
   // ---------------- Files ----------------
 
+  const canShare = () => window.isSecureContext && typeof navigator.share === 'function';
+  const shareLimit = 100 * 1024 * 1024;
+  let shareDialog;
+  const selected = new Set();
+
+  async function share(data) {
+    try {
+      await navigator.share(data);
+      return true;
+    } catch (e) {
+      if (e.name !== 'AbortError') showToast('Sharing unavailable. Use Download or Copy instead.');
+      return false;
+    }
+  }
+
+  // A network fetch can outlive iOS user activation. Prepare only on request,
+  // then invoke the system sheet directly from the second tap.
+  async function prepareShare(files) {
+    if (!files.length || shareDialog) return;
+    const size = files.reduce((n,f) => n + f.size, 0);
+    const dialog = document.createElement('dialog');
+    shareDialog = dialog;
+    dialog.className = 'drop-dialog';
+    dialog.setAttribute('aria-labelledby','drop-share-heading');
+    dialog.innerHTML = `<h2 id="drop-share-heading">Share ${files.length === 1 ? 'file' : files.length + ' files'}</h2>
+      <p>${files.length === 1 ? escapeHtml(files[0].originalName) + ' · ' : ''}${fmtSize(size)}</p>
+      <p role="status">Preparing…</p>
+      <div><button class="btn secondary">Close</button><button class="btn" hidden>Open share sheet</button></div>`;
+    const status = dialog.querySelector('[role=status]');
+    const [close, send] = dialog.querySelectorAll('button');
+    const controller = new AbortController();
+    close.onclick = () => dialog.close();
+    dialog.onclose = () => {
+      controller.abort();
+      send.onclick = null;
+      dialog.remove();
+      if (shareDialog === dialog) shareDialog = null;
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    if (size > shareLimit || files.length > 20) {
+      status.textContent = 'Share up to 20 files totaling 100 MB at a time. For larger files, download them and share from Files.';
+      return;
+    }
+    const payload = { files:[] };
+    try {
+      for (const f of files) {
+        status.textContent = 'Preparing ' + (payload.files.length + 1) + ' of ' + files.length + '…';
+        const res = await fetch('/api/airdrop/files/' + encodeURIComponent(f.id) + '/download', {
+          signal:controller.signal, cache:'no-store'
+        });
+        if (!res.ok) throw Error('File unavailable');
+        const blob = await res.blob();
+        if (blob.size !== f.size) throw Error('Incomplete file');
+        const ext = f.originalName.split('.').pop().toLowerCase();
+        const types = {heic:'image/heic',heif:'image/heif',mov:'video/quicktime'};
+        const type = Object.hasOwn(types, ext) ? types[ext] : blob.type;
+        payload.files.push(new File([blob], f.originalName, {type}));
+      }
+      if (!navigator.canShare(payload)) {
+        status.textContent = 'Your browser cannot share this selection. Download the files and share them from Files.';
+        return;
+      }
+      status.textContent = 'Choose AirDrop or another destination in the share sheet.';
+      send.hidden = false;
+      send.onclick = async () => {
+        send.disabled = true;
+        if (await share(payload)) dialog.close();
+        send.disabled = false;
+      };
+    } catch (e) {
+      if (!controller.signal.aborted) status.textContent = 'Could not prepare the files. Check your connection or refresh the list.';
+    }
+  }
+
+  function updateSelection() {
+    const bar = document.getElementById('drop-selected');
+    if (!bar) return;
+    bar.hidden = !selected.size;
+    bar.querySelector('button').textContent = 'Share selected (' + selected.size + ')';
+  }
+
   function renderList() {
     const wrap = document.getElementById('airdrop-list-wrap');
     if (!wrap) return; // navigated away
+    const ids = new Set(currentFiles.map(f => f.id));
+    for (const id of selected) if (!ids.has(id)) selected.delete(id);
+    updateSelection();
+    const fileShare = canShare() && navigator.canShare;
     if (currentFiles.length === 0) {
-      wrap.innerHTML = `<div class="empty-state">${pageStyle === 'apple' ? 'No files received yet - send a file from your phone or drop one above.' : 'No files yet. Drop one above and it\'ll show up here for everyone on this WiFi.'}</div>`;
+      wrap.innerHTML = `<div class="empty-state">${pageStyle === 'apple' ? 'No files received yet - send a file from your phone or drop one above.' : 'Send a file above to open it on another signed-in device.'}</div>`;
       return;
     }
     const cls = pageStyle === 'apple' ? ' airdrop-item-apple' : '';
     wrap.innerHTML = `<div class="airdrop-list">${currentFiles.map((f) => `
       <div class="airdrop-item${cls}" data-id="${f.id}" data-expires="${f.expiresAt}">
+        ${fileShare ? `<input class="drop-check" type="checkbox" aria-label="Select ${escapeHtml(f.originalName)}" ${selected.has(f.id) ? 'checked' : ''}>` : ''}
         <div class="ficon">${escapeHtml(extBadge(f.originalName))}</div>
         <div class="info">
           <div class="name">${escapeHtml(f.originalName)}</div>
@@ -317,16 +427,28 @@
             <span class="expiry">${fmtRemaining(f.msRemaining)}</span>
           </div>
         </div>
+        ${fileShare ? '<button class="drop-share">Share</button>' : ''}
         <a class="dl" href="/api/airdrop/files/${f.id}/download" download>Download</a>
         <button class="del-btn" title="Delete now" data-id="${f.id}">✕</button>
       </div>
     `).join('')}</div>`;
 
+    wrap.querySelectorAll('.airdrop-item').forEach((row,i) => {
+      const file = currentFiles[i];
+      row.querySelector('.drop-check')?.addEventListener('change', e => {
+        if (e.target.checked) selected.add(file.id);
+        else selected.delete(file.id);
+        updateSelection();
+      });
+      row.querySelector('.drop-share')?.addEventListener('click', () => prepareShare([file]));
+    });
     wrap.querySelectorAll('.del-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!confirm('Delete this file now?')) return;
-        await api(`/api/airdrop/files/${btn.dataset.id}`, { method: 'DELETE' });
-        loadFiles();
+        try {
+          await api(`/api/airdrop/files/${btn.dataset.id}`, { method: 'DELETE' });
+          loadFiles();
+        } catch (e) { showToast(e.message); }
       });
     });
   }
@@ -349,9 +471,12 @@
 
   async function loadFiles() {
     try {
+      const container = document.getElementById('airdrop-list-wrap');
       const info = await api('/api/airdrop/files');
-      currentFiles = info.files;
+      if (!container?.isConnected) return;
       renderUsage(info.usedBytes, info.capBytes);
+      if (container.querySelector('.airdrop-list') && currentFiles.map(f=>f.id).join() === info.files.map(f=>f.id).join()) return;
+      currentFiles = info.files;
       renderList();
     } catch (e) {
       const wrap = document.getElementById('airdrop-list-wrap');
@@ -372,56 +497,82 @@
   function dropzoneHtml() {
     return `
       <div class="airdrop-dropzone" id="airdrop-dropzone">
-        Tap to choose files, or drag &amp; drop here<br/>
-        <span class="hint">Any file type - auto-deletes in 1 hour. Shared 30GB total across everyone on this WiFi.</span>
+        <div class="drop-pickers">
+          <button class="btn" id="drop-photos">Photos &amp; videos</button>
+          <button class="btn secondary" id="drop-browse">Browse files</button>
+        </div>
+        <span class="hint">Select files to send immediately, or drag them here.</span>
       </div>
-      <input type="file" id="airdrop-file-input" multiple style="display:none" />
-      <div id="airdrop-upload-status"></div>
+      <input type="file" id="airdrop-file-input" multiple hidden>
+      <input type="file" id="drop-media" accept="image/*,video/*" multiple hidden>
+      <div id="airdrop-upload-status" role="status"></div>
       <div class="airdrop-usage-wrap">
         <div class="airdrop-usage-track"><div class="airdrop-usage-bar" id="airdrop-usage-bar"></div></div>
         <div class="airdrop-usage-label" id="airdrop-usage-label">Loading…</div>
       </div>
+      <div class="drop-tools"><span>Available for 1 hour</span><button id="drop-refresh">Refresh</button></div>
+      ${canShare() && navigator.canShare ? '<div id="drop-selected" hidden><button class="btn"></button><button class="btn secondary">Clear</button></div>' : ''}
     `;
   }
 
   function wireDropzone() {
-    const dropzone = document.getElementById('airdrop-dropzone');
-    const fileInput = document.getElementById('airdrop-file-input');
-    const statusEl = document.getElementById('airdrop-upload-status');
-
-    dropzone.addEventListener('click', () => fileInput.click());
-    ['dragover', 'dragenter'].forEach((ev) => dropzone.addEventListener(ev, (e) => {
-      e.preventDefault(); dropzone.classList.add('drag');
-    }));
-    ['dragleave', 'dragend', 'drop'].forEach((ev) => dropzone.addEventListener(ev, () => {
-      dropzone.classList.remove('drag');
-    }));
-    dropzone.addEventListener('drop', (e) => {
+    const zone = document.getElementById('airdrop-dropzone');
+    const status = document.getElementById('airdrop-upload-status');
+    const refresh = document.getElementById('drop-refresh');
+    refresh.onclick = async () => {
+      refresh.disabled = true;
+      await Promise.all([loadFiles(),loadClips()]);
+      refresh.disabled = false;
+    };
+    const actions = document.querySelectorAll('#drop-selected button');
+    if (actions.length) {
+      actions[0].onclick = () => prepareShare(currentFiles.filter(f => selected.has(f.id)));
+      actions[1].onclick = () => { selected.clear(); renderList(); };
+    }
+    for (const [button,id] of [['drop-browse','airdrop-file-input'],['drop-photos','drop-media']]) {
+      const input = document.getElementById(id);
+      document.getElementById(button).onclick = () => input.click();
+      input.onchange = () => {
+        if (input.files.length) startUpload(Array.from(input.files));
+        input.value = '';
+      };
+    }
+    zone.ondragover = e => { e.preventDefault(); zone.classList.add('drag'); };
+    zone.ondragleave = () => zone.classList.remove('drag');
+    zone.ondrop = e => {
       e.preventDefault();
-      if (e.dataTransfer.files && e.dataTransfer.files.length) startUpload(e.dataTransfer.files);
-    });
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files.length) startUpload(fileInput.files);
-    });
+      zone.classList.remove('drag');
+      if (e.dataTransfer.files.length) startUpload(Array.from(e.dataTransfer.files));
+    };
 
-    function startUpload(fileList) {
-      const files = Array.from(fileList);
-      const totalSize = files.reduce((a, f) => a + f.size, 0);
-      statusEl.innerHTML = `
-        <div class="upload-row">Uploading ${files.length} file${files.length > 1 ? 's' : ''} (${fmtSize(totalSize)})…</div>
-        <div class="progress-wrap"><div class="progress-bar" id="airdrop-pbar"></div></div>
-      `;
-      const pbar = document.getElementById('airdrop-pbar');
-      uploadFiles(files, (frac) => { pbar.style.width = `${Math.round(frac * 100)}%`; })
-        .then(() => {
-          statusEl.innerHTML = '';
-          showToast('Dropped');
-          fileInput.value = '';
-          loadFiles();
-        })
-        .catch((e) => {
-          statusEl.innerHTML = `<div class="upload-row">${escapeHtml(e.message)}</div>`;
-        });
+    let busy = false;
+    async function startUpload(files) {
+      if (busy) return showToast('Wait for the current upload to finish.');
+      busy = true;
+      zone.querySelectorAll('button').forEach(b => b.disabled = true);
+      const total = files.length;
+      let sent = 0;
+      status.innerHTML = '<div class="upload-row"></div><progress max="100" value="0"></progress>';
+      const label = status.firstElementChild, progress = status.lastElementChild;
+      try {
+        const {capBytes,usedBytes} = await api('/api/airdrop/files');
+        const size = files.reduce((sum,f) => sum + f.size,0);
+        if (size > capBytes-usedBytes) throw Error('Only ' + fmtSize(Math.max(0,capBytes-usedBytes)) + ' available. Free space or choose fewer files.');
+        for (let i=0; i<total; i+=20) {
+          const batch = files.slice(i,i+20);
+          label.textContent = total === 1 ? 'Sending ' + fmtSize(size) : 'Sending ' + (i+1) + '–' + (i+batch.length) + ' of ' + total + ' · ' + fmtSize(size);
+          await uploadFiles(batch, fraction => {
+            progress.value = 100 * (i + batch.length * fraction) / total;
+          });
+          sent += batch.length;
+          await loadFiles();
+        }
+        status.textContent = 'Sent ' + total + (total === 1 ? ' file' : ' files') + ' · ' + fmtSize(size);
+      } catch (e) { status.textContent = (sent ? 'Sent ' + sent + ' of ' + total + '. ' : '') + e.message; }
+      finally {
+        busy = false;
+        zone.querySelectorAll('button').forEach(b => b.disabled = false);
+      }
     }
   }
 
@@ -429,6 +580,9 @@
 
   async function render() {
     stopTimers();
+    const session = generation;
+    currentFiles = [];
+    currentClips = [];
     const crumbs = document.getElementById('crumbs');
     crumbs.innerHTML = '<span>AirDrop</span>';
     const view = document.getElementById('view');
@@ -442,37 +596,30 @@
       autoCopyEnabled = s.airdropAutoCopy !== false;
     } catch (e) { /* keep defaults */ }
 
+    if (session !== generation) return;
     if (pageStyle === 'apple') {
       view.innerHTML = `
         <div class="apple-airdrop-root">
-          <div class="apple-airdrop-header">
-            <div class="apple-airdrop-radar">
-              <div class="apple-device-circle">
-                <div class="apple-device-icon">🖥️</div>
-                <div class="apple-device-name">This PC</div>
-                <div class="apple-device-sub">DEX Labs</div>
-              </div>
-            </div>
-            <div class="apple-airdrop-caption">Send from your phone below - files and text land on this PC. Auto-deletes: files 1 hour, text 30 minutes.</div>
-          </div>
-          <div id="airdrop-clips-wrap"><div class="empty-state">Loading…</div></div>
+          <header class="drop-heading"><h1>AirDrop</h1><span>DEX Labs</span></header>
+          <p class="drop-intro">Send files between signed-in devices. On iPhone, tap Share to open the system share sheet and choose AirDrop.</p>
           <div class="apple-share-window">
             <div class="apple-share-title">Files</div>
             <div class="apple-dropzone-area">${dropzoneHtml()}</div>
             <div id="airdrop-list-wrap"><div class="empty-state">Loading…</div></div>
           </div>
+          <div id="airdrop-clips-wrap"><div class="empty-state">Loading…</div></div>
         </div>
       `;
     } else {
       view.innerHTML = `
         <h1 class="page-title">AirDrop</h1>
-        <div class="airdrop-page-sub">Drop a file here and grab it from any phone or PC on this same WiFi. Files delete themselves after 1 hour.</div>
+        <div class="airdrop-page-sub">Share files and text between your signed-in devices.</div>
         <div class="panel">
           ${dropzoneHtml()}
         </div>
         <div id="airdrop-list-wrap"><div class="empty-state">Loading…</div></div>
         <div id="airdrop-clips-wrap"><div class="empty-state">Loading…</div></div>
-        <div class="airdrop-hint-banner">Everyone on this WiFi sees the same drop - don't put anything here you don't want others on the network to grab.</div>
+        <div class="airdrop-hint-banner">Files expire after 1 hour. Clipboard text expires after 30 minutes.</div>
       `;
     }
 
@@ -480,7 +627,7 @@
     loadFiles();
     loadClips();
     countdownTimer = setInterval(() => { tickCountdowns(); tickClipCountdowns(); }, 1000);
-    autoRefreshTimer = setInterval(() => { loadFiles(); loadClips(); }, 15000);
+    autoRefreshTimer = setInterval(() => { if (!document.hidden) { loadFiles(); loadClips(); } }, 5000);
   }
 
   window.Airdrop = { render, cleanup: stopTimers };

@@ -339,3 +339,56 @@ html[data-theme="dark"] {
 @media (max-width: 420px) {
   .apple-clip-bubble { max-width: 100%; }
 }
+
+/* Shared transfer controls for Classic and Apple layouts */
+.drop-heading, .drop-tools, .drop-pickers, #drop-selected:not([hidden]), .drop-dialog > div {
+  display: flex; align-items: center; justify-content: space-between; gap: 9px; flex-wrap: wrap;
+}
+.drop-heading h1 { margin: 0; font-size: 1.9rem; }
+.drop-heading span { font-size: .82rem; font-weight: 600; border-radius: 24px; padding: 6px 12px; background: var(--airdrop-accent-soft); color: var(--airdrop-accent-dark); }
+.drop-intro { font-size: .93rem; color: var(--ink-soft); margin: 8px 0 0; line-height: 1.5; }
+.airdrop-dropzone { padding: 20px 10px; cursor: default; }
+.airdrop-dropzone .hint { display: block; font-size: .82rem; margin-top: 10px; }
+.drop-pickers { justify-content: center; }
+.drop-pickers button, #drop-selected button, .drop-dialog button { min-height: 44px; }
+.drop-tools { font-size: .85rem; color: var(--ink-soft); }
+.drop-tools button, .drop-share, .drop-clip-share {
+  cursor: pointer; border: 0; background: var(--airdrop-accent-soft); color: var(--airdrop-accent-dark);
+  font-size: .85rem; font-weight: 600; padding: 9px 14px; border-radius: 20px;
+}
+.drop-check { width: 20px; height: 20px; margin: 0; accent-color: var(--airdrop-accent); }
+#drop-selected { margin-top: 12px; }
+#airdrop-upload-status:not(:empty) { margin-top: 12px; font-size: .9rem; }
+#airdrop-upload-status progress { width: 100%; accent-color: var(--airdrop-accent); }
+#airdrop-clip-text { font-size: 1rem; }
+.apple-clips-panel { background: var(--card); box-shadow: var(--shadow); padding: 16px; border-radius: 16px; }
+.apple-clip-actions button, .airdrop-clip-actions button { min-height: 36px; font-size: .85rem; }
+.apple-clips-bubbles { padding: 4px; }
+.drop-dialog {
+  box-sizing: border-box; width: min(420px,92vw); background: var(--card); color: var(--ink);
+  border: 1px solid var(--margin); border-radius: 18px; padding: 20px; overflow-wrap: anywhere;
+}
+.drop-dialog::backdrop { background: rgba(8,15,32,.55); }
+.drop-dialog h2 { margin: 0; }
+.drop-dialog p { color: var(--ink-soft); line-height: 1.5; }
+.drop-dialog button[hidden] { display: none; }
+@media (max-width: 600px) {
+  .airdrop-item { display: grid; grid-template-columns: auto auto minmax(0,1fr) auto; gap: 10px; }
+  .airdrop-item .info { min-width: 0; grid-column: 3 / -1; }
+  .airdrop-item .ficon { grid-column: 2; }
+  .airdrop-item .drop-share { grid-column: 1 / 3; grid-row: 2; }
+  .airdrop-item a.dl { grid-column: 3; grid-row: 2; margin: 0; text-align: center; padding: 11px 6px; }
+  .airdrop-item .del-btn { grid-column: 4; grid-row: 2; }
+  .airdrop-item button { min-height: 40px; }
+  .drop-pickers .btn { flex: 1 1 130px; }
+  .apple-share-window, .apple-clips-panel { padding: 12px; }
+}
+.drop-pickers .btn:not(.secondary), #drop-selected .btn:not(.secondary),
+.drop-dialog .btn:not(.secondary), #airdrop-clip-send { background: #285f8c; color: white; }
+.drop-pickers .btn:disabled { opacity: .6; }
+.drop-pickers button { font-size: .92rem; padding: 10px; }
+@media (max-width: 600px) {
+  .airdrop-item:not(:has(.drop-check)) .ficon { grid-column: 1; }
+  .airdrop-item:not(:has(.drop-check)) .info { grid-column: 2 / -1; }
+  .airdrop-item:not(:has(.drop-check)) a.dl { grid-column: 1 / 4; }
+}

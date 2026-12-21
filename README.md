@@ -1,4 +1,4 @@
-# DEX Labs 1.12
+# DEX Labs 1.13
 
 DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js application serves the browser interface and API. An optional second service lists local websites.
 
@@ -12,6 +12,14 @@ DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js appl
 | Calendar | Plan tasks and Clock events together by month, week or agenda |
 | YouTube Downloader | Queue videos, Shorts or playlists and save video or audio files |
 | Standby Mode | Display the clock, upcoming events, study activity and optional information panels |
+
+### AirDrop on iPhone
+
+Open DEX Labs over HTTPS, sign in and select **AirDrop**. Use **Photos & videos** or **Browse files** to send files to your server. Selecting files starts the upload. Keep the page open until it finishes. Files expire after an hour and clipboard clips after 30 minutes.
+
+To forward a file to a nearby device, tap **Share** or select several files and tap **Share selected**. Once ready, tap **Open share sheet** and choose AirDrop if iOS offers it. Clipboard clips also have a Share button. DEX Labs uses the browser share sheet. The server itself does not advertise as an Apple AirDrop receiver.
+
+For memory use on phones, prepare up to 20 files totaling 100 MiB at a time. For larger or unsupported files, download first and share from the Files app. Browsers without Web Share still support uploads, downloads and clipboard copying.
 
 ### YouTube Downloader
 
@@ -75,7 +83,7 @@ Before upgrading, wait for active sessions and uploads to finish. Stop both serv
 
 The 1.7 release removes CCTV, YouTube Downloader, Daily Schedule and recurring disk and Google Drive backups. The app leaves their previous records and downloaded files in place. Protect old configuration files because they may contain credentials. Existing Drive copies remain on Drive. Revoke the old Drive authorization in your Google account if it is no longer needed. Version 1.9.2 removes cloud sync.
 
-Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_12_1.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
+Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_13_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
 
 ## Troubleshooting
 

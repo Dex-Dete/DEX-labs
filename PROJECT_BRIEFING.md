@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.13.0 (for future sessions)
+
+AirDrop uses Web Share with a second tap after authenticated file preparation to retain iOS user activation. Preserve download and copy fallbacks. Keep the server network unchanged. No native receiver is installed.
+
 ## v1.12.1 (for future sessions)
 
 Playlist ZIP transfers use authenticated job manifests. Keep them streaming and exclude partial files and metadata. Block retry and deletion during transfers.

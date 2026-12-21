@@ -82,6 +82,23 @@ test('fresh subject lists, concurrent writes and multipart attachment round trip
   }
 });
 
+test('AirDrop preserves iPhone media filenames and keeps shared bytes private', async () => {
+  const form = new FormData();
+  const names = ['Sunset 🌅.HEIC', '海辺.MOV', '🌷'.repeat(55) + '.jpg'];
+  for (const name of names) form.append('files', new Blob(['photo']), name);
+  const {added} = await request('/api/airdrop/upload', 'POST', form, 201);
+  assert.deepEqual(added.map(f => f.originalName), names);
+  for (const file of added) {
+    const url = '/api/airdrop/files/' + file.id;
+    assert.equal((await fetch(main + url + '/download')).status, 401);
+    const response = await fetch(main + url + '/download', {headers:{cookie}});
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.equal(await response.text(), 'photo');
+    await request(url, 'DELETE');
+  }
+});
+
 test('legacy lesson databases keep existing data when arrays are missing', async () => {
   const db = require(path.join(app, 'db.js'));
   const file = path.join(app, 'data/db.json');
