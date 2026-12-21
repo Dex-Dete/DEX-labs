@@ -20,7 +20,7 @@ DEX_HOST=127.0.0.1 DEX_LANDING_PORT=8080 npm run start:landing
 
 Open http://localhost:3002 for the app and http://localhost:8080 for the site directory. Stop foreground processes with Ctrl+C. Launching the app starts alarm checks and temporary share expiry. The automated tests avoid those jobs.
 
-The default bind address is all IPv4 interfaces for compatibility. Both services lack application authentication. Restrict access to trusted devices. The main port defaults to 3002 and the directory to 80. Environment variables take priority over stored values. Use a high directory port when running without permission to bind port 80. Keep the main port in data/config.json consistent with the saved link in the directory.
+The default bind address is all IPv4 interfaces for compatibility. Create your password on localhost. See README.md for trusted HTTPS access, Google Drive and backup recovery. Remote plain HTTP is blocked. Restrict access to trusted devices. The main port defaults to 3002 and the directory to 80. Environment variables take priority over stored values. Use a high directory port when running without permission to bind port 80. Keep the main port in data/config.json consistent with the saved link in the directory.
 
 ## Linux commands
 

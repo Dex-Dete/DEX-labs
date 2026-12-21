@@ -40,6 +40,7 @@
   // whether someone's home router hands out 192.168.1.x, 192.168.0.x,
   // 10.0.0.x, or anything else, and even if they're on localhost.
   function siteUrl(site) {
+    if (site.id === 'dex-labs' && location.protocol === 'https:') return '/app';
     const path = site.path && site.path.startsWith('/') ? site.path : `/${site.path || ''}`;
     return `http://${location.hostname}:${site.port}${path}`;
   }
@@ -65,7 +66,7 @@
           <span class="site-status-dot"></span>
           <span class="site-status-label">${s.online ? 'Online - tap to open' : 'Not responding right now'}</span>
         </span>
-        <a class="site-open-link" href="${siteUrl(s)}" target="_blank" rel="noopener">Open ${escapeHtml(s.name)} →</a>
+        <a class="site-open-link" href="${escapeHtml(siteUrl(s))}" target="_blank" rel="noopener">Open ${escapeHtml(s.name)} →</a>
         <div class="site-card-actions">
           <button class="edit-btn" data-id="${s.id}">Edit</button>
           <button class="danger remove-btn" data-id="${s.id}">Remove</button>

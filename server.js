@@ -19,6 +19,9 @@ const UPLOAD_ROOT = path.join(__dirname, 'uploads');
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
+require('./lib/access').install(app);
+const snapshots = require('./lib/snapshots');
+app.use('/api/snapshots', require('./routes/snapshots'));
 // NOTE: this used to cache static files (index.html, app.js, css) in the
 // browser for 1 hour (`maxAge: '1h'`). On an app that's actively being
 // changed, that meant reloading the page could silently keep serving an
@@ -159,7 +162,6 @@ app.get('/api/server-info', (req, res) => {
   res.json({ port: PORT, addresses, version: VERSION });
 });
 
-app.get('/health', (req, res) => res.send('ok'));
 
 // Defer automatic updates while uploads, timers or focus sessions are active.
 app.get('/api/busy', async (req, res) => {
@@ -205,6 +207,7 @@ app.get('/api/busy', async (req, res) => {
     return res.status(503).json({ busy: true, reasons: ['Study state unavailable'] });
   }
   const reasons = [];
+  if (snapshots.busy()) reasons.push('a backup is in progress');
   if (activeUploads > 0) reasons.push(`${activeUploads} file upload${activeUploads === 1 ? '' : 's'} in progress`);
   if (timersActive > 0) reasons.push(`${timersActive} timer${timersActive === 1 ? '' : 's'} running, paused or ringing`);
   if (runningStopwatches) reasons.push('a stopwatch is running');
@@ -220,6 +223,13 @@ module.exports = app;
 if (require.main === module) {
   const host = process.env.DEX_HOST || '0.0.0.0';
   const server = app.listen(PORT, host, () => {
+    async function checkBackups() {
+      if (activeUploads) return;
+      try { await snapshots.tick(); }
+      catch { console.error('Backup check failed. Check storage permissions.'); }
+    }
+    setTimeout(checkBackups, 3000);
+    setInterval(checkBackups, 60000);
     console.log(`DEX Labs v${VERSION} running: http://localhost:${PORT}`);
     const nets = host === '0.0.0.0' ? os.networkInterfaces() : {};
     for (const name of Object.keys(nets)) {

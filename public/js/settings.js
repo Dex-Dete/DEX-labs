@@ -37,6 +37,8 @@
 
   const hours = Array.from({ length: 24 }, (_, h) => [h, String(h).padStart(2, '0') + ':00']);
   const sections = {
+    backups: { title: 'Backups', icon: 'M4 16a5 5 0 0 1 2-9 7 7 0 0 1 13 3 4 4 0 0 1 0 8h-3M12 21V10m-4 4 4-4 4 4' },
+    security: { title: 'Security', icon: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3' },
     theme: {
       title: 'Appearance', endpoint: '/theme', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 2v20M12 5a7 7 0 0 1 0 14Z',
       fields: t => `
@@ -123,6 +125,8 @@
   async function load(key, panel) {
     const section = sections[key];
     const area = panel.querySelector('.pref-content');
+    if (key === 'security') return window.PrivateSettings.security(area);
+    if (key === 'backups') return window.PrivateSettings.backups(area);
     area.textContent = 'Loading…';
     try {
       const data = await request(section.endpoint);

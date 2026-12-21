@@ -151,10 +151,41 @@ function readJsonBody(req) {
   });
 }
 
+const access = require('../lib/access');
+
+// Reuse the private HTTPS directory origin for the app and its session.
+// Only proxy to this installation's configured loopback port.
+function forward(req, res) {
+  const port = Number(process.env.PORT || require('../lib/config-store').get().port || 3002);
+  if (port === req.socket.localPort) return sendJson(res, 503, { error: 'Check server ports.' });
+  const headers = { ...req.headers };
+  delete headers['x-dex-tray'];
+  delete headers.connection;
+  const proxy = http.request({ hostname: '127.0.0.1', port, path: req.url, method: req.method, headers }, upstream => {
+    res.writeHead(upstream.statusCode, upstream.headers);
+    upstream.on('error', () => res.destroy());
+    upstream.pipe(res);
+  });
+  proxy.on('error', () => {
+    if (!res.headersSent) sendJson(res, 503, { error: 'DEX Labs is unavailable.' });
+    else res.destroy();
+  });
+  res.on('close', () => proxy.destroy());
+  req.pipe(proxy);
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = url.pathname;
+    if (!access.accept(req, res, true)) return;
+    if (pathname.startsWith('/auth/')) return forward(req, res);
+    if (!access.authorized(req)) return access.lock(req, res);
+    if (pathname === '/app' || pathname === '/sw.js' || pathname === '/manifest.json' ||
+        /^\/(css|js|icons)\//.test(pathname) ||
+        (pathname.startsWith('/api/') && !/^\/api\/(sites|discover)(\/|$)/.test(pathname))) {
+      return forward(req, res);
+    }
 
     // Runs one full LAN scan pass and returns whatever's currently
     // reachable. Deliberately synchronous-per-request rather than a
