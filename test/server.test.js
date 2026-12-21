@@ -372,11 +372,12 @@ test('verified backups contain durable records and attachments, never credential
 });
 
 test('password rotation and logout revoke remembered sessions on both servers', async () => {
-  const password = require('node:crypto').randomUUID();
+  const password = require('node:crypto').randomUUID().slice(0, 6);
   const post = (action, body, session = cookie) => fetch(main + '/auth/' + action, {
     method: 'POST', headers: { cookie: session, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   assert.equal((await post('login', { password })).status, 401);
+  assert.equal((await post('change', { current: firstPassword, password: password.slice(1) })).status, 400);
   const response = await post('change', { current: firstPassword, password });
   const set = response.headers.get('set-cookie');
   assert.match(set, /HttpOnly/);
@@ -410,11 +411,13 @@ test('first setup is restricted to the host or pinned HTTPS owner and sessions s
   instance.use((req, res, next) => { req.headers.host = 'private.invalid'; next(); });
   access.install(instance);
   const origin = await listen(http.createServer(instance));
-  const password = crypto.randomUUID();
+  let password = crypto.randomUUID().slice(0, 5);
   const headers = { 'Content-Type': 'application/json', 'x-forwarded-proto': 'https' };
   const setup = () => fetch(origin + '/auth/setup', { method: 'POST', headers, body: JSON.stringify({ password }) });
   assert.equal((await setup()).status, 403);
   headers['tailscale-user-login'] = identity;
+  assert.equal((await setup()).status, 400);
+  password += 'x';
   const result = await setup();
   assert.equal(result.status, 200);
   const value = result.headers.get('set-cookie');
@@ -426,6 +429,14 @@ test('first setup is restricted to the host or pinned HTTPS owner and sessions s
   assert.equal(require(file).authorized(req), true);
   req.socket.remoteAddress = '192.0.2.1';
   assert.equal(require(file).authorized(req), false);
+  const long = crypto.randomUUID().repeat(9);
+  const change = (current, password) => fetch(origin + '/auth/change', {
+    method: 'POST', headers: req.headers, body: JSON.stringify({ current, password }),
+  });
+  const changed = await change(password, long);
+  assert.equal(changed.status, 200);
+  req.headers.cookie = changed.headers.get('set-cookie').split(';')[0];
+  assert.equal((await change(long, password)).status, 200);
 });
 
 test('Drive failures preserve local backups and the latest copy can retry', async t => {

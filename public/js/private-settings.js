@@ -13,7 +13,7 @@ window.PrivateSettings = (() => {
     area.innerHTML = `<form>
       <p>Browsers stay signed in for 90 days. Changing your password signs out other devices.</p>
       <label class="pref-field">Current password<input name="current" type="password" required autocomplete="current-password"></label>
-      <label class="pref-field">New password · 12 characters minimum<input name="password" type="password" minlength="12" maxlength="256" required autocomplete="new-password"></label>
+      <label class="pref-field">New password · 6 characters minimum<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
       <label class="pref-field">Confirm new password<input name="repeat" type="password" required autocomplete="new-password"></label>
       <div class="pref-actions"><button class="btn">Change password</button><span role="status"></span></div>
       <div class="pref-actions"><button type="button" class="btn secondary" data-action="logout">Sign out</button>

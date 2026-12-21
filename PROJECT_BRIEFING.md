@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.9.1 (for future sessions)
+
+Password setup, login and password changes accept six or more characters within the JSON request limit. Keep the forms and server validation aligned.
+
 ## v1.9.0 (for future sessions)
 
 Keep data/private outside every release and recovery file. It contains the local password verifier, session hashes, optional trusted host and Drive connection. Both servers enforce access. The directory forwards /app and protected app requests to loopback. Update both processes together. Test first setup, session revocation, snapshot verification and recovery into a fresh folder before publishing. Keep legacy backup.json untouched.

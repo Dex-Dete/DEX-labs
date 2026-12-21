@@ -37,7 +37,7 @@ The app and directory share one password. Restrict access to trusted private dev
 
 ## Private access
 
-On the host, open http://localhost:3002 and create a password of 12–256 characters. There is no username. Browsers remember the session for 90 days, with a maximum of 20 sessions. **Site settings → Security** changes the password or signs out devices. A password change revokes other sessions. Protect the installation directory and its private files with your operating system account.
+On the host, open http://localhost:3002 and create a password of at least 6 characters. There is no username. Browsers remember the session for 90 days, with a maximum of 20 sessions. **Site settings → Security** changes the password or signs out devices. A password change revokes other sessions. Protect the installation directory and its private files with your operating system account.
 
 Remote plain HTTP is disabled. For Tailscale Serve, proxy the directory from private HTTPS to loopback, preserving the host and HTTPS forwarding headers. Set `data/private/site.json` to a JSON object with `host` equal to your full HTTPS hostname without a scheme or port. Optionally set `owner` to the SHA-256 hex digest of your lowercase Tailscale login to permit first setup through Serve. Use only a trusted loopback proxy that supplies the authenticated Tailscale identity. Restart both services. Use / for the directory and /app for DEX Labs. Remote HTTP shortcuts redirect to that configured private origin.
 
@@ -55,7 +55,7 @@ Before upgrading, wait for active sessions and uploads to finish. Stop both serv
 
 The 1.7 release removes CCTV, YouTube Downloader, Daily Schedule and recurring disk and Google Drive backups. The app leaves their previous records and downloaded files in place. Protect old configuration files because they may contain credentials. Existing Drive copies remain on Drive. Revoke the old Drive authorization in your Google account if it is no longer needed. The new backup service never imports old Drive credentials.
 
-Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_9_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
+Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_9_1.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
 
 ## Troubleshooting
 
