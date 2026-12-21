@@ -1,3 +1,7 @@
+# DEX Labs v1.10.0 - Changes
+
+- Standby shows CPU temperature, process count, the busiest app and its CPU share, plus RAM and swap usage. Multiple open tabs share a single server sample.
+
 # DEX Labs v1.9.2 - Changes
 
 - Removed Google Drive backup and connection controls. Daily local backups, manual ZIP downloads and recovery remain available.

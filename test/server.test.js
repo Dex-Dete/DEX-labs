@@ -47,7 +47,7 @@ async function request(route, method = 'GET', body, expected = 200, origin = mai
   const response = await fetch(origin + route, {
     method, body: json ? JSON.stringify(body) : body,
     headers: { cookie, ...(json && { 'Content-Type': 'application/json' }) },
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(route === '/api/sbm/stats' ? 20000 : 5000),
   });
   const text = await response.text();
   assert.equal(response.status, expected, method + ' ' + route + ' ' + text.slice(0, 150));
@@ -326,7 +326,7 @@ test('invalid study lengths and task dates leave the app usable', async () => {
 });
 
 test('anonymous devices cannot read data, write settings, or claim an existing password', async () => {
-  for (const [origin, url] of [[main, '/api/subjects'], [main, '/api/snapshots'], [landing, '/api/sites'], [landing, '/api/discover']]) {
+  for (const [origin, url] of [[main, '/api/subjects'], [main, '/api/snapshots'], [main, '/api/sbm/stats'], [landing, '/api/sites'], [landing, '/api/discover']]) {
     assert.equal((await fetch(origin + url)).status, 401);
   }
   assert.match(await (await fetch(main)).text(), /Private access/);
@@ -386,6 +386,15 @@ test('backups stay local after upgrading a previously connected installation', a
   await backups.tick();
   assert.notEqual(backups.history()[0], files[0]);
   assert.equal(backups.history().length, 7);
+});
+
+test('Standby shares one sample and only returns the busiest app name and CPU share', async () => {
+  const [a, b] = await Promise.all([request('/api/sbm/stats'), request('/api/sbm/stats')]);
+  assert.deepEqual(a, b);
+  assert.ok(a.ram.totalBytes > 0);
+  assert.ok(a.cpu.usedPercent >= 0 && a.cpu.usedPercent <= 100);
+  assert.ok('temperatureC' in a.cpu && 'swap' in a && 'processes' in a);
+  if (a.topApp) assert.deepEqual(Object.keys(a.topApp).sort(), ['cpuPercent', 'name']);
 });
 
 test('password rotation and logout revoke remembered sessions on both servers', async () => {

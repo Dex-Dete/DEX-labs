@@ -159,19 +159,51 @@
   }
 
   // ---------------- Host stats section ----------------
+  function formatSize(bytes) {
+    if (!bytes) return '0';
+    return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GiB'
+      : Math.ceil(bytes / 1048576) + ' MiB';
+  }
+
+  function meter(label, metric, detail) {
+    const value = metric?.usedPercent;
+    const valid = Number.isFinite(value);
+    const text = valid ? value + '%' : metric?.totalBytes === 0 ? 'Off' : 'Unavailable';
+    const note = detail || (valid ? formatSize(metric.usedBytes) + ' / ' + formatSize(metric.totalBytes) : '');
+    return `<div class="sbm-meter">
+      <div class="sbm-stat-row"><strong>${label}</strong><strong>${text}</strong></div>
+      <div class="sbm-stat-bar"><div class="sbm-stat-bar-fill" style="width:${valid ? value : 0}%"></div></div>
+      <div class="sbm-stat-detail">${note}</div>
+    </div>`;
+  }
+
   async function loadStats() {
     const el = document.getElementById('sbm-stats');
-    if (!el) return;
+    if (!el || el.dataset.loading || document.hidden) return;
+    el.dataset.loading = 'true';
     try {
-      const stats = await api('/api/sbm/stats');
+      const { cpu, ram, swap, processes, topApp } = await api('/api/sbm/stats');
+      if (!el.isConnected) return;
+      const temp = Number.isFinite(cpu.temperatureC) ? cpu.temperatureC + ' °C' : 'Sensor unavailable';
+      const name = topApp?.name?.toLowerCase() === 'xmrig' ? 'XMRig' : topApp?.name;
       el.innerHTML = `
-        <div class="sbm-section-title">This machine</div>
-        <div class="sbm-stat-row"><span>RAM</span><span>${stats.ram.usedPercent}%</span></div>
-        <div class="sbm-stat-bar"><div class="sbm-stat-bar-fill" style="width:${stats.ram.usedPercent}%"></div></div>
-        <div class="sbm-stat-row"><span>CPU</span><span>${stats.cpu.usedPercent}%</span></div>
-        <div class="sbm-stat-bar"><div class="sbm-stat-bar-fill" style="width:${stats.cpu.usedPercent}%"></div></div>
-      `;
-    } catch (e) { el.innerHTML = ''; }
+        <div class="sbm-system-head">
+          <div class="sbm-section-title">Server</div>
+          <span>${processes == null ? 'Process count unavailable' : processes + ' processes'}</span>
+        </div>
+        <div class="sbm-meters">
+          ${meter('CPU', cpu, 'CPU temp · ' + temp)}
+          ${meter('RAM', ram)}
+          ${meter('Swap', swap)}
+        </div>
+        <div class="sbm-system-top">
+          <span>Top app by CPU</span>
+          <strong>${topApp ? escapeHtml(name) : 'No reading'}</strong>
+          ${topApp ? `<b>${topApp.cpuPercent}%</b>` : ''}
+        </div>`;
+    } catch {
+      el.textContent = 'Server readings unavailable. Retrying…';
+    } finally { delete el.dataset.loading; }
   }
 
   // ---------------- Science fact section ----------------
@@ -409,8 +441,8 @@
         </div>
         <div id="sbm-live-session" class="sbm-live-session" style="display:none"></div>
         <div class="sbm-grid">
+          ${sbmSettings.sbmStatsEnabled ? '<div class="sbm-card" id="sbm-stats">Reading server stats…</div>' : ''}
           <div class="sbm-card" id="sbm-events"></div>
-          ${sbmSettings.sbmStatsEnabled ? '<div class="sbm-card" id="sbm-stats"></div>' : ''}
           ${sbmSettings.sbmTodosEnabled ? '<div class="sbm-card" id="sbm-todos"></div>' : ''}
           <div class="sbm-card" id="sbm-fact"></div>
         </div>

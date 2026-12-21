@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.10.0 (for future sessions)
+
+Standby uses lib/host-stats.js for shared demand-driven samples. Report app CPU as a percentage of all logical processors. Keep command lines and process IDs out of the API. Missing sensors should stay unavailable.
+
 ## v1.9.2 (for future sessions)
 
 Backups are local only. Do not load legacy cloud credentials or upload recovery files. Keep local scheduling, retention and restore checks.
