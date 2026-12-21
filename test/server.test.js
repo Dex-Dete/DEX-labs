@@ -126,7 +126,7 @@ test('retired endpoints are absent and stale navigation defaults recover', async
     await request('/api/' + route, 'GET', undefined, 404);
   }
   const config = require(path.join(app, 'lib/config-store.js'));
-  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos'];
+  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar'];
   config.set({ defaultLandingSubsystem: 'schedule', hiddenSubsystems: ['cctv', ...ids] });
   const nav = await request('/api/settings/subsystems');
   assert.deepEqual(nav.subsystems.map(s => s.id), ids);
@@ -395,6 +395,40 @@ test('Standby shares one sample and only returns the busiest app name and CPU sh
   assert.ok(a.cpu.usedPercent >= 0 && a.cpu.usedPercent <= 100);
   assert.ok('temperatureC' in a.cpu && 'swap' in a && 'processes' in a);
   if (a.topApp) assert.deepEqual(Object.keys(a.topApp).sort(), ['cpuPercent', 'name']);
+});
+
+test('planner keeps task details and completion history when rescheduling', async () => {
+  const task = await request('/api/todos', 'POST', { text: 'Revise' }, 201);
+  const url = '/api/todos/' + task.id;
+  const details = { dueDate: '2028-02-29', dueTime: '09:30', priority: 'high',
+    list: 'Study', notes: 'Chapter 3', steps: [{ text: 'Read', done: false }] };
+  const saved = await request(url, 'PATCH', details);
+  assert.deepEqual(saved, { ...task, ...details });
+  for (const patch of [{ dueTime: '24:00' }, { priority: 'urgent' }, { steps: [null] },
+    { dueDate: null, dueTime: '10:30' }]) await request(url, 'PATCH', patch, 400);
+  assert.deepEqual((await request('/api/todos/pending')).todos.find(t => t.id === task.id), saved);
+  const done = await request(url, 'PATCH', { done: true });
+  assert.ok(done.doneAt);
+  const moved = await request(url, 'PATCH', { dueDate: null });
+  assert.deepEqual(moved, { ...done, dueDate: null, dueTime: null });
+  assert.equal((await request(url, 'PATCH', { done: false })).doneAt, null);
+  await request(url, 'DELETE');
+  await request(url, 'PATCH', { done: true }, 404);
+});
+
+test('Calendar edits Clock events without losing details or accepting reversed times', async () => {
+  const event = await request('/api/events', 'POST', { name: 'Workshop', targetDate: '2099-01-01' }, 201);
+  const url = '/api/events/' + event.id;
+  const details = { start: '13:00', end: '14:00', notes: 'Bring laptop', location: 'Lab', color: 'rose' };
+  await request(url, 'PATCH', details);
+  for (const patch of [{ end: '12:30' }, { start: null }, { targetDate: '2099-02-29' }, { color: 'bad' }]) {
+    await request(url, 'PATCH', patch, 400);
+  }
+  await request(url, 'PATCH', { targetDate: '2099-01-02' });
+  const upcoming = (await request('/api/events/upcoming')).events.find(e => e.id === event.id);
+  assert.deepEqual(upcoming, { ...event, ...details, targetDate: '2099-01-02' });
+  await request(url, 'DELETE');
+  await request(url, 'PATCH', details, 404);
 });
 
 test('password rotation and logout revoke remembered sessions on both servers', async () => {

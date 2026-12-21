@@ -1,4 +1,4 @@
-# DEX Labs 1.10
+# DEX Labs 1.11
 
 DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js application serves the browser interface and API. An optional second service lists local websites.
 
@@ -8,10 +8,15 @@ DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js appl
 | AirDrop | Share temporary files and clipboard text between trusted devices |
 | Clock | Run timers, alarms, stopwatches and event countdowns |
 | Study | Time focus, recording and paper sessions, review statistics and use the calendar |
-| To-Do | Schedule tasks on calendar dates and mark them complete |
+| To-Do | Organize tasks with lists, priorities, due times, notes and checklists |
+| Calendar | Plan tasks and Clock events together by month, week or agenda |
 | Standby Mode | Display the clock, upcoming events, study activity and optional information panels |
 
 Open **Site settings** via the gear in the menu or at `/#/settings`. Save each section separately. Menu labels apply to this browser. Appearance, tool visibility, home screen, AirDrop and Standby settings apply across devices. If one section fails to load, use **Try again** in that section.
+
+In **To-Do**, use Quick add for a title and date or New task for more details. Clear the date for an unscheduled task. Search includes notes and checklist items. Select Completed to reopen a task.
+
+In **Calendar**, select a day and add an event or task. Drag an item to another day on desktop or tap it in the day panel to edit its date on a phone. Agenda lists scheduled items for the displayed month. Enable Completed to include finished tasks. Event times are local, on a single day, and do not create alarms. Data stays in DEX Labs without Google Calendar sync.
 
 In **Study**, pick a subject and choose Pomodoro. Select a focus / break preset or enter minutes. Only **Save as default** changes the preset shared across devices. Breaks and pauses are excluded from study time. Sessions under five seconds are discarded.
 
@@ -57,7 +62,7 @@ Before upgrading, wait for active sessions and uploads to finish. Stop both serv
 
 The 1.7 release removes CCTV, YouTube Downloader, Daily Schedule and recurring disk and Google Drive backups. The app leaves their previous records and downloaded files in place. Protect old configuration files because they may contain credentials. Existing Drive copies remain on Drive. Revoke the old Drive authorization in your Google account if it is no longer needed. Version 1.9.2 removes cloud sync.
 
-Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_10_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
+Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_11_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
 
 ## Troubleshooting
 

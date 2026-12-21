@@ -1,3 +1,10 @@
+# DEX Labs v1.11.0 - Changes
+
+- Added Calendar with month, week and agenda views, day details, desktop drag and drop, and separate visibility controls for tasks, events and completed work.
+- Expanded To-Do with quick entry, custom lists, priorities, notes, due times, checklists, search, sorting and daily progress.
+- Calendar uses the same tasks as Study and To-Do. Clock events can now have a time range, location, notes and color.
+- Task saves now replace the data file before publishing changes in memory. Existing tasks and events require no migration.
+
 # DEX Labs v1.10.0 - Changes
 
 - Standby shows CPU temperature, process count, the busiest app and its CPU share, plus RAM and swap usage. Multiple open tabs share a single server sample.

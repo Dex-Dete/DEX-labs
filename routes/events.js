@@ -10,7 +10,7 @@ const events = require('../lib/events-store');
 const sessionRoute = require('../lib/session-route');
 const router = express.Router();
 
-const { isCalendarDate } = require('../lib/calendar');
+const { eventFields } = require('../lib/planning');
 
 router.get('/', (req, res) => {
   res.json({ events: events.list() });
@@ -21,16 +21,19 @@ router.get('/upcoming', (req, res) => {
 });
 
 router.post('/', sessionRoute(async (req, res) => {
-  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
-  const targetDate = typeof req.body.targetDate === 'string' ? req.body.targetDate.trim() : '';
+  let fields;
+  try { fields = eventFields(req.body); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
+  res.status(201).json(await events.add(fields));
+}));
 
-  if (!name) return res.status(400).json({ error: 'Event name is required.' });
-  if (!isCalendarDate(targetDate)) {
-    return res.status(400).json({ error: 'Target date must be a valid date (YYYY-MM-DD).' });
-  }
-
-  const event = await events.add({ name, targetDate });
-  res.status(201).json(event);
+router.patch('/:id', sessionRoute(async (req, res) => {
+  const event = events.list().find(e => e.id === req.params.id);
+  if (!event) return res.status(404).json({ error: 'Event not found.' });
+  let fields;
+  try { fields = eventFields(req.body, event); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
+  res.json(events.edit(event.id, fields));
 }));
 
 router.delete('/:id', sessionRoute(async (req, res) => {

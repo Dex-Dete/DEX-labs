@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.11.0 (for future sessions)
+
+Load todos.js before calendar.js for the shared DexPlanner editor and refresh logic. Keep Calendar on the existing /api/todos and /api/events stores. Legacy items lack optional planning fields. Preserve doneAt for Study history when editing a completed task. Clock events use local dates with optional same-day times.
+
 ## v1.10.0 (for future sessions)
 
 Standby uses lib/host-stats.js for shared demand-driven samples. Report app CPU as a percentage of all logical processors. Keep command lines and process IDs out of the API. Missing sensors should stay unavailable.
