@@ -23,6 +23,8 @@
       ${job.state === 'running' ? `<div class="dl-progress"><progress max="100" ${job.progress != null ? 'value="'+Number(job.progress)+'"' : ''}></progress>
         ${job.progress == null ? 'Preparing…' : Number(job.progress) + '% of stream'}</div>` : ''}
       ${job.error ? '<p class="pl-error">'+esc(job.error)+'</p>' : ''}
+      ${job.playlist && !busy && job.files.length ? `<a class="dl-zip pl-primary" download href="${link}/playlist.zip">
+        ↓ ${job.state === 'complete' ? 'Download playlist' : 'Download ready files'} as ZIP <span>· ${job.files.length} ${job.files.length === 1 ? 'file' : 'files'}</span></a>` : ''}
       ${job.files.map((f,i) => `<a class="dl-file" download href="${link}/files/${i}"><span>↓ ${esc(f.name)}</span><small>${(f.size/1048576).toFixed(1)} MB</small></a>`).join('')}
       <footer class="pl-line"><small>${job.files.length} ready</small><div>
         ${busy ? (job.state === 'stopping' ? '' : action('cancel','Cancel')) :

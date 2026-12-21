@@ -21,7 +21,7 @@ Open **YouTube Downloader**, paste a link and choose a format. A playlist link s
 
 Use only for material you have permission to download. Public YouTube links only. No sign-in cookies, DRM removal or active livestream recording. The downloader uses IPv4 and processes one job at a time, with up to ten active and queued jobs. Progress shows the current stream. Keep more than 1 GiB free. Jobs stop after 24 hours or when the disk reserve is reached. After a restart choose Retry to continue interrupted work.
 
-Click a finished filename to save it on your device. Delete removes the job and its server files. Files stay under `downloads-youtube/dex-queue` outside the web root. Back them up separately if needed. Older downloader files remain separate.
+When the playlist finishes, select **Download playlist as ZIP** for one archive with the numbered media files. For a partial or cancelled playlist, **Download ready files as ZIP** includes only finished items. Click a finished filename to save it on your device. Delete removes the job and its server files. Files stay under `downloads-youtube/dex-queue` outside the web root. Back them up separately if needed. Older downloader files remain separate.
 
 ### Using the other tools
 
@@ -75,7 +75,7 @@ Before upgrading, wait for active sessions and uploads to finish. Stop both serv
 
 The 1.7 release removes CCTV, YouTube Downloader, Daily Schedule and recurring disk and Google Drive backups. The app leaves their previous records and downloaded files in place. Protect old configuration files because they may contain credentials. Existing Drive copies remain on Drive. Revoke the old Drive authorization in your Google account if it is no longer needed. Version 1.9.2 removes cloud sync.
 
-Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_12_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
+Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_12_1.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
 
 ## Troubleshooting
 

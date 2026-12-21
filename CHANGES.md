@@ -1,3 +1,7 @@
+# DEX Labs v1.12.1 - Changes
+
+Save a finished playlist as one ZIP, or collect the ready files from a partial download. Archives stream directly to the browser. Individual file downloads remain available.
+
 # DEX Labs v1.12.0 - Changes
 
 - Added an authenticated YouTube Downloader with video, Shorts, playlist and playlist range support. Choose MP4, MKV, MP3 or original audio.

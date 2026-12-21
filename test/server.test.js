@@ -482,6 +482,56 @@ test('downloads queue, cancellation, authenticated retrieval and deletion', asyn
   assert.equal(fs.existsSync(dest),false);
 });
 
+test('playlist ZIP streams only finished media, preserves names and rejects missing files', async t => {
+  const cp = require('node:child_process');
+  const { PassThrough } = require('node:stream');
+  const { EventEmitter } = require('node:events');
+  let worker, dest;
+  t.mock.method(cp, 'execFile', (cmd,args,opts,callback) => callback(null));
+  t.mock.method(cp, 'spawn', (cmd,args,opts) => {
+    dest = opts.cwd;
+    worker = Object.assign(new EventEmitter(), {stdout:new PassThrough(),stderr:new PassThrough()});
+    return worker;
+  });
+  const input = {url:'https://youtube.com/playlist?list=PLexample',format:'mp4',quality:'best'};
+  const job = await request('/api/downloads','POST',input,202);
+  const route = '/api/downloads/' + job.id;
+  const zip = route + '/playlist.zip';
+  await request(zip,'GET',undefined,409);
+  const files = [['00001 - First.mp4','first'],['00002 - 音楽.mp4','second']];
+  fs.writeFileSync(path.join(dest,'unlisted.mp4'),'excluded');
+  fs.writeFileSync(path.join(dest,'unfinished.part'),'excluded');
+  for (const [name, content] of files) {
+    const file = path.join(dest,name);
+    fs.writeFileSync(file,content);
+    worker.stdout.write('FILE ' + JSON.stringify(file) + '\n');
+  }
+  worker.stdout.end();
+  worker.stderr.end();
+  worker.emit('close',0);
+  assert.equal((await fetch(main+zip)).status,401);
+  const head = await fetch(main+zip,{headers:{cookie},method:'HEAD'});
+  assert.equal(head.status,200);
+  const response = await fetch(main+zip,{headers:{cookie}});
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('content-disposition'),/attachment; filename="playlist-.*\.zip"/);
+  assert.equal(response.headers.get('content-type'),'application/zip');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(Number(head.headers.get('content-length')),bytes.length);
+  const archive = await require('yauzl').fromBufferPromise(bytes);
+  const extracted = [];
+  for await (const entry of archive.eachEntry()) {
+    const stream = await archive.openReadStreamPromise(entry);
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    extracted.push([entry.fileName,Buffer.concat(chunks).toString()]);
+  }
+  assert.deepEqual(extracted,files);
+  fs.unlinkSync(path.join(dest,files[1][0]));
+  await request(zip,'GET',undefined,409);
+  await request(route,'DELETE');
+});
+
 test('password rotation and logout revoke remembered sessions on both servers', async () => {
   const password = require('node:crypto').randomUUID().slice(0, 6);
   const post = (action, body, session = cookie) => fetch(main + '/auth/' + action, {

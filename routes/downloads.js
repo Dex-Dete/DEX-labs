@@ -1,3 +1,4 @@
+const { ZipFile } = require('yazl');
 const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -156,6 +157,59 @@ router.param('id', (req,res,next,id) => {
   if (!req.job) return res.status(404).json({error:'Download not found.'});
   next();
 });
+// Keep playlist transfers independent of the worker. Read one file at a time
+// and store compressed media as-is, without a second copy on the server.
+const transfers = new Set();
+router.get('/:id/playlist.zip', async (req, res) => {
+  const job = req.job;
+  if (!job.playlist || !job.files.length || pending(job)) {
+    return res.status(409).json({error:'Wait for the playlist to finish downloading.'});
+  }
+  transfers.add(res);
+  res.locals.jobId = job.id;
+  let source, archive;
+  res.once('close', () => {
+    transfers.delete(res);
+    source?.destroy();
+    archive?.outputStream.destroy();
+  });
+  try {
+    const entries = [];
+    for (const file of job.files) {
+      if (res.destroyed) return;
+      if (!validName(file.name)) throw Error('Invalid filename');
+      const full = path.join(folder(job), file.name);
+      const stat = await fs.promises.lstat(full);
+      if (!stat.isFile() || stat.size !== file.size) throw Error('File changed');
+      entries.push({ ...file, full, mtime:stat.mtime });
+    }
+    if (res.destroyed) return;
+    archive = new ZipFile();
+    archive.on('error', () => res.destroy());
+    for (const entry of entries) {
+      archive.addReadStreamLazy(entry.name, {compress:false, size:entry.size, mtime:entry.mtime}, open => {
+        if (req.method === 'HEAD' || res.destroyed) return;
+        source = fs.createReadStream(entry.full, {flags:fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)});
+        source.on('error', () => res.destroy());
+        open(null, source);
+      });
+    }
+    const prefix = job.state === 'complete' ? 'playlist' : 'partial-playlist';
+    res.attachment(prefix + '-' + job.id.slice(0,8) + '.zip');
+    res.set({'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff'});
+    archive.end(size => {
+      if (size >= 0) res.set('Content-Length', String(size));
+      if (req.method === 'HEAD') return res.end();
+      archive.outputStream.pipe(res);
+    });
+  } catch {
+    if (res.headersSent) return res.destroy();
+    res.status(409).json({error:'A playlist file is missing or changed. Download the playlist again.'});
+  }
+});
+function transferring(job) {
+  return [...transfers].some(res => res.locals.jobId === job.id);
+}
 router.get('/:id/files/:index', (req,res) => {
   const job = req.job;
   const file = job.files[Number(req.params.index)];
@@ -174,6 +228,7 @@ router.post('/:id/cancel', (req,res) => {
 router.post('/:id/retry', (req,res) => {
   const job = req.job;
   if ([...jobs.values()].filter(pending).length >= 10) return res.status(409).json({error:'Queue full.'});
+  if (transferring(job)) return res.status(409).json({error:'Wait for the ZIP transfer to finish.'});
   if (pending(job) || job.state === 'complete') return res.status(409).json({error:'Job is active or complete.'});
   Object.assign(job,{state:'queued',error:'',progress:null});
   save(job);
@@ -181,10 +236,11 @@ router.post('/:id/retry', (req,res) => {
   run();
 });
 router.delete('/:id', (req,res) => {
+  if (transferring(req.job)) return res.status(409).json({error:'Wait for the ZIP transfer to finish.'});
   if (pending(req.job)) return res.status(409).json({error:'Cancel the job first.'});
   fs.rmSync(folder(req.job), {recursive:true,force:true});
   jobs.delete(req.job.id);
   res.json({ok:true});
 });
-router.busy = () => [...jobs.values()].some(pending);
+router.busy = () => transfers.size > 0 || [...jobs.values()].some(pending);
 module.exports = router;
