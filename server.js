@@ -164,10 +164,13 @@ app.get('/health', (req, res) => res.send('ok'));
 // Defer automatic updates while uploads, timers or focus sessions are active.
 app.get('/api/busy', async (req, res) => {
   let timersActive = 0;
+  let runningStopwatches = 0;
   try {
     timersActive = await timersStore.countActive();
+    const watches = await require('./lib/stopwatch-store').listAll();
+    runningStopwatches = watches.filter(w => w.running).length;
   } catch (e) {
-    console.error('[busy-status] could not read timers state:', e && e.message);
+    return res.status(503).json({ busy: true, reasons: ['Clock state unavailable'] });
   }
   // v1.2.0: "no update while studying" - a study session (Stopwatch or
   // Pomodoro) currently running/paused-but-active counts as busy, same
@@ -203,7 +206,8 @@ app.get('/api/busy', async (req, res) => {
   }
   const reasons = [];
   if (activeUploads > 0) reasons.push(`${activeUploads} file upload${activeUploads === 1 ? '' : 's'} in progress`);
-  if (timersActive > 0) reasons.push(`${timersActive} timer${timersActive === 1 ? '' : 's'} running or ringing`);
+  if (timersActive > 0) reasons.push(`${timersActive} timer${timersActive === 1 ? '' : 's'} running, paused or ringing`);
+  if (runningStopwatches) reasons.push('a stopwatch is running');
   if (paper) reasons.push('a paper timer is in progress');
   if (studying) reasons.push('a study session is in progress');
   if (recording) reasons.push('a Rec timer is in progress');

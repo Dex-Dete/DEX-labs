@@ -93,6 +93,7 @@ test('study, recording and paper timers can pause, resume and cancel', async () 
     const url = '/api/study/' + type + 'active';
     await request(url + '/start', 'POST', { subjectId: id }, 201);
     assert.equal((await request(url)).subjectName, 'Science');
+    await request(url + '/cancel', 'POST', { sessionId: 'stale' }, 400);
     const live = await request('/api/study/live');
     assert.equal(live[type.split('/')[0] || 'study'].subjectName, 'Science');
     assert.equal((await request('/api/busy')).busy, true);
@@ -210,4 +211,109 @@ test('site settings can independently save and read back each section', async ()
   }
   await request('/api/settings/theme', 'PUT', { darkStartHour: 25 }, 400);
   assert.equal((await request('/api/settings/theme')).startHour, 20);
+});
+
+test('Clock rejects invalid input and dismissing removes ringing cards', async () => {
+  for (const targetTime of ['25:70', '24:00', '12:60', ['13:30']]) {
+    await request('/api/timers', 'POST', { kind: 'alarm', targetTime }, 400);
+  }
+  await request('/api/events', 'POST', { name: 'Impossible', targetDate: '2027-02-29' }, 400);
+  const alarm = await request('/api/timers', 'POST', { kind: 'alarm', targetTime: '23:59' }, 201);
+  const url = '/api/timers/' + alarm.id;
+  await request(url + '/pause', 'POST', undefined, 409);
+  await request(url + '/dismiss', 'POST');
+  assert.ok(!(await request('/api/timers')).some(t => t.id === alarm.id));
+});
+
+test('paused countdown survives disk reload and reserves its slot', async () => {
+  const timer = await request('/api/timers', 'POST', { durationMs: 120000 }, 201);
+  const url = '/api/timers/' + timer.id;
+  await request(url + '/pause', 'POST');
+  const paused = (await request('/api/timers')).find(t => t.id === timer.id);
+  assert.equal(paused.status, 'paused');
+  assert.ok(paused.msRemaining > 0 && paused.msRemaining <= 120000);
+  assert.equal((await request('/api/busy')).timersActive, 1);
+  const file = path.join(app, 'lib/timers-store.js');
+  delete require.cache[require.resolve(file)];
+  const saved = { timers: await require(file).listAll() };
+  assert.equal(saved.timers.find(t => t.id === timer.id).remainingMs, paused.msRemaining);
+  await request(url + '/pause', 'POST', undefined, 409);
+  await request(url + '/resume', 'POST');
+  assert.equal((await request('/api/timers')).find(t => t.id === timer.id).status, 'running');
+  await request(url, 'DELETE');
+});
+
+test('Study checks real calendar dates and sums recording and paper entries', async () => {
+  const { id: subjectId } = await request('/api/study/subjects', 'POST', { name: 'Math' }, 201);
+  const day = '/api/study/stats/day/';
+  await request(day + '2025-02-29', 'GET', undefined, 400);
+  for (const type of ['rec', 'paper']) {
+    const route = '/api/study/' + type + '/manual';
+    const entry = { subjectId, durationMs: 60000 };
+    await request(route, 'POST', { ...entry, date: '2024-04-31' }, 400);
+    await request(route, 'POST', { ...entry, date: '2024-02-29' }, 201);
+  }
+  assert.equal((await request(day + '2024-02-29')).overallMs, 120000);
+  assert.equal((await request('/api/study/stats?year=2024')).monthly[1].ms, 120000);
+});
+
+test('one-off Pomodoro excludes breaks and paused time without changing defaults', async t => {
+  const store = require(path.join(app, 'lib/study-store'));
+  const { id: subjectId } = await request('/api/study/subjects', 'POST', { name: 'Music' }, 201);
+  const defaults = await store.getSettings();
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const options = { subjectId, method: 'pomodoro', minutes: { pomodoroStudyMin: 1, pomodoroRestMin: 1 } };
+  await store.startSession(options);
+  now += 60000;
+  assert.equal((await store.pauseActive()).phase, 'rest');
+  now += 30000;
+  await store.resumeActive();
+  now += 65000;
+  const { session } = await store.finishActive();
+  assert.equal(session.durationMs, 65000);
+  assert.equal(session.totalElapsedMs, 125000);
+  assert.deepEqual(await store.getSettings(), defaults);
+});
+
+test('a failed write leaves saved sessions intact and the next edit works', () => {
+  const { sessionFile } = require(path.join(app, 'lib/session-file'));
+  const file = path.join(tmp, 'sessions.json');
+  const store = sessionFile(file, data => Array.isArray(data.sessions));
+  fs.writeFileSync(file, '{');
+  assert.throws(() => store.update(() => {}), SyntaxError);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{');
+  fs.writeFileSync(file, '{"sessions":[1]}');
+  fs.mkdirSync(file + '.tmp');
+  assert.throws(() => store.update(data => data.sessions.push(2)));
+  assert.deepEqual(store.read().sessions, [1]);
+  fs.rmdirSync(file + '.tmp');
+  store.update(data => data.sessions.push(3));
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)).sessions, [1, 3]);
+});
+
+test('stopwatch blocks updates while running and keeps the last 50 numbered laps', async () => {
+  const base = '/api/timers/stopwatches';
+  const watch = await request(base, 'POST', { label: 'Race' }, 201);
+  const url = base + '/' + watch.id;
+  assert.equal((await request('/api/busy')).busy, true);
+  const store = require(path.join(app, 'lib/stopwatch-store'));
+  for (let i = 0; i < 51; i++) await store.lap(watch.id);
+  const { laps } = (await request(base))[0];
+  assert.equal(laps.length, 50);
+  assert.equal(laps[0].number, 2);
+  assert.equal(laps.at(-1).number, 51);
+  await request(url + '/pause', 'POST');
+  assert.equal((await request('/api/busy')).busy, false);
+  await request(url + '/reset', 'POST');
+  assert.deepEqual((await request(base))[0].laps, []);
+  await request(url, 'DELETE');
+});
+
+test('invalid study lengths and task dates leave the app usable', async () => {
+  await request('/api/todos', 'POST', { text: 'Task', dueDate: '2026-09-31' }, 400);
+  await request('/api/study/settings', 'PUT', { pomodoroStudyMin: 1.5, pomodoroRestMin: 5 }, 400);
+  await request('/api/study/stats?year=Infinity', 'GET', undefined, 400);
+  const event = await request('/api/events', 'POST', { name: 'Leap day', targetDate: '2028-02-29' }, 201);
+  await request('/api/events/' + event.id, 'DELETE');
 });

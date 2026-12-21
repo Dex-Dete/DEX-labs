@@ -5,12 +5,19 @@ const express = require('express');
 const store = require('../lib/timers-store');
 const stopwatchStore = require('../lib/stopwatch-store');
 
+const sessionRoute = require('../lib/session-route');
 const router = express.Router();
+router.use((req, res, next) => {
+  if (req.body?.label != null && typeof req.body.label !== 'string') {
+    return res.status(400).json({ error: 'Label must be text.' });
+  }
+  next();
+});
 
-router.get('/', async (req, res) => {
+router.get('/', sessionRoute(async (req, res) => {
   const timers = await store.listAll();
   const now = Date.now();
-  res.json(timers.map((t) => ({
+  res.json(timers.filter(t => t.status !== 'dismissed').map((t) => ({
     id: t.id,
     label: t.label,
     kind: t.kind,
@@ -18,18 +25,13 @@ router.get('/', async (req, res) => {
     createdAt: t.createdAt,
     expiresAt: t.expiresAt,
     durationMs: t.durationMs,
-    msRemaining: Math.max(0, t.expiresAt - now),
+    msRemaining: t.status === 'paused' ? t.remainingMs : Math.max(0, t.expiresAt - now),
   })));
-});
+}));
 
-router.post('/', async (req, res) => {
+router.post('/', sessionRoute(async (req, res) => {
   const label = (req.body.label || '').trim() || 'Timer';
   const kind = req.body.kind === 'alarm' ? 'alarm' : 'timer';
-
-  const activeCount = await store.countActive();
-  if (activeCount >= store.MAX_ACTIVE_TIMERS) {
-    return res.status(400).json({ error: `You already have ${store.MAX_ACTIVE_TIMERS} timers/alarms going - dismiss or remove one before adding another.` });
-  }
 
   let expiresAt;
   let durationMs;
@@ -37,7 +39,7 @@ router.post('/', async (req, res) => {
 
   if (kind === 'alarm') {
     const targetTime = req.body.targetTime; // "HH:MM" 24hr, local time
-    if (!targetTime || !/^\d{1,2}:\d{2}$/.test(targetTime)) {
+    if (typeof targetTime !== 'string' || !/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(targetTime)) {
       return res.status(400).json({ error: 'Give the alarm a time in HH:MM format.' });
     }
     const [h, m] = targetTime.split(':').map(Number);
@@ -47,8 +49,8 @@ router.post('/', async (req, res) => {
     expiresAt = target.getTime();
     durationMs = expiresAt - now;
   } else {
-    durationMs = Number(req.body.durationMs);
-    if (!durationMs || durationMs <= 0) {
+    durationMs = req.body.durationMs;
+    if (!Number.isSafeInteger(durationMs) || durationMs <= 0) {
       return res.status(400).json({ error: 'Give the timer a duration greater than zero.' });
     }
     if (durationMs > 24 * 60 * 60 * 1000) {
@@ -66,20 +68,30 @@ router.post('/', async (req, res) => {
     expiresAt,
     durationMs,
   };
-  await store.create(entry);
+  if (!await store.create(entry)) {
+    return res.status(400).json({ error: 'Dismiss or remove a timer or alarm before adding another.' });
+  }
   res.status(201).json(entry);
-});
+}));
 
-router.post('/:id/dismiss', async (req, res) => {
+for (const action of ['pause', 'resume']) {
+  router.post('/:id/' + action, sessionRoute(async (req, res) => {
+    const result = await store.setPaused(req.params.id, action === 'pause');
+    if (!result) return res.status(409).json({ error: 'This timer cannot be ' + action + 'd.' });
+    res.json({ ok: true });
+  }));
+}
+
+router.post('/:id/dismiss', sessionRoute(async (req, res) => {
   const result = await store.dismiss(req.params.id);
   if (!result) return res.status(404).json({ error: 'Timer not found' });
   res.json({ ok: true });
-});
+}));
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', sessionRoute(async (req, res) => {
   await store.remove(req.params.id);
   res.json({ ok: true });
-});
+}));
 
 // ---------------------------------------------------------------------
 // Stopwatch menu (v1.1.1). Mounted at /api/timers/stopwatches - still
@@ -87,7 +99,7 @@ router.delete('/:id', async (req, res) => {
 // routes so the three menus stay easy to tell apart in this file.
 // ---------------------------------------------------------------------
 
-router.get('/stopwatches', async (req, res) => {
+router.get('/stopwatches', sessionRoute(async (req, res) => {
   const list = await stopwatchStore.listAll();
   const now = Date.now();
   res.json(list.map((t) => ({
@@ -98,44 +110,43 @@ router.get('/stopwatches', async (req, res) => {
     elapsedMs: stopwatchStore.elapsedMs(t, now),
     laps: t.laps,
   })));
-});
+}));
 
-router.post('/stopwatches', async (req, res) => {
-  const activeCount = await stopwatchStore.countActive();
-  if (activeCount >= stopwatchStore.MAX_ACTIVE_STOPWATCHES) {
+router.post('/stopwatches', sessionRoute(async (req, res) => {
+  const entry = await stopwatchStore.create(req.body.label);
+  if (!entry) {
     return res.status(400).json({ error: `You already have ${stopwatchStore.MAX_ACTIVE_STOPWATCHES} stopwatches going - remove one before adding another.` });
   }
-  const entry = await stopwatchStore.create(req.body.label);
   res.status(201).json(entry);
-});
+}));
 
-router.post('/stopwatches/:id/pause', async (req, res) => {
+router.post('/stopwatches/:id/pause', sessionRoute(async (req, res) => {
   const result = await stopwatchStore.pause(req.params.id);
   if (!result) return res.status(404).json({ error: 'Stopwatch not found' });
   res.json({ ok: true });
-});
+}));
 
-router.post('/stopwatches/:id/resume', async (req, res) => {
+router.post('/stopwatches/:id/resume', sessionRoute(async (req, res) => {
   const result = await stopwatchStore.resume(req.params.id);
   if (!result) return res.status(404).json({ error: 'Stopwatch not found' });
   res.json({ ok: true });
-});
+}));
 
-router.post('/stopwatches/:id/lap', async (req, res) => {
+router.post('/stopwatches/:id/lap', sessionRoute(async (req, res) => {
   const result = await stopwatchStore.lap(req.params.id);
   if (!result) return res.status(404).json({ error: 'Stopwatch not found' });
   res.json({ ok: true });
-});
+}));
 
-router.post('/stopwatches/:id/reset', async (req, res) => {
+router.post('/stopwatches/:id/reset', sessionRoute(async (req, res) => {
   const result = await stopwatchStore.reset(req.params.id);
   if (!result) return res.status(404).json({ error: 'Stopwatch not found' });
   res.json({ ok: true });
-});
+}));
 
-router.delete('/stopwatches/:id', async (req, res) => {
+router.delete('/stopwatches/:id', sessionRoute(async (req, res) => {
   await stopwatchStore.remove(req.params.id);
   res.json({ ok: true });
-});
+}));
 
 module.exports = router;

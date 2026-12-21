@@ -229,21 +229,32 @@
 
   // ---------------- Timer & Alarm (shared logic, one kind each) ----------------
 
-  function wireTimerCardButtons(cardEl) {
-    const dismissBtn = cardEl.querySelector('.timer-dismiss-btn');
-    if (dismissBtn) {
-      dismissBtn.addEventListener('click', async () => {
-        await api(`/api/timers/${cardEl.dataset.id}/dismiss`, { method: 'POST' });
-        poll();
-      });
-    }
-    const cancelBtn = cardEl.querySelector('.timer-cancel-btn');
-    if (cancelBtn) {
-      cancelBtn.addEventListener('click', async () => {
-        await api(`/api/timers/${cardEl.dataset.id}`, { method: 'DELETE' });
-        poll();
-      });
-    }
+  function wireActions(card, base, refresh) {
+    card.addEventListener('click', async event => {
+      const button = event.target.closest('button[data-action]');
+      if (!button || button.disabled) return;
+      const action = button.dataset.action;
+      const remove = action === 'remove';
+      button.disabled = true;
+      try {
+        await api(base + card.dataset.id + (remove ? '' : '/' + action), { method: remove ? 'DELETE' : 'POST' });
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        if (card.isConnected) await refresh();
+        button.disabled = false;
+      }
+    });
+  }
+
+  function timerControls(t) {
+    if (t.status === 'ringing') return '<button class="btn timer-dismiss-btn" data-action="dismiss">Dismiss</button>';
+    const paused = t.status === 'paused';
+    const action = paused ? 'resume' : 'pause';
+    return `
+      <button class="del-btn timer-cancel-btn" data-action="remove" aria-label="Cancel">✕</button>
+      ${t.kind === 'timer' ? `<button class="btn secondary timer-toggle" data-action="${action}">${paused ? 'Resume' : 'Pause'}</button>`
+        : `<div class="timer-kind">${new Date(t.expiresAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</div>`}`;
   }
 
   function buildTimerCard(t) {
@@ -256,19 +267,17 @@
           <div class="timer-remaining">${ringing ? '⏰' : fmtRemaining(t.msRemaining)}</div>
         </div>
         <div class="timer-label">${escapeHtml(t.label)}</div>
-        ${ringing
-          ? `<button class="btn timer-dismiss-btn" data-id="${t.id}">Dismiss</button>`
-          : `<button class="del-btn timer-cancel-btn" data-id="${t.id}" title="Cancel">✕</button>`}
+        <div class="timer-controls">${timerControls(t)}</div>
       </div>
     `);
-    wireTimerCardButtons(cardEl);
+    cardEl.dataset.status = t.status;
+    wireActions(cardEl, '/api/timers/', poll);
     return cardEl;
   }
 
   function updateTimerCard(cardEl, t) {
     const frac = t.durationMs ? Math.max(0, Math.min(1, t.msRemaining / t.durationMs)) : 0;
     const ringing = t.status === 'ringing';
-    const wasRinging = cardEl.classList.contains('ringing');
     cardEl.classList.toggle('ringing', ringing);
 
     const r = 42;
@@ -281,16 +290,9 @@
     cardEl.querySelector('.timer-remaining').textContent = ringing ? '⏰' : fmtRemaining(t.msRemaining);
     cardEl.querySelector('.timer-label').textContent = t.label;
 
-    // The dismiss/cancel button only needs rebuilding when the
-    // ringing state actually flips - avoids re-wiring a click handler
-    // every single poll for the common case (nothing changed).
-    if (ringing !== wasRinging) {
-      const oldBtn = cardEl.querySelector('.timer-dismiss-btn, .timer-cancel-btn');
-      const newBtn = elFromHtml(ringing
-        ? `<button class="btn timer-dismiss-btn" data-id="${t.id}">Dismiss</button>`
-        : `<button class="del-btn timer-cancel-btn" data-id="${t.id}" title="Cancel">✕</button>`);
-      oldBtn.replaceWith(newBtn);
-      wireTimerCardButtons(cardEl);
+    if (cardEl.dataset.status !== t.status) {
+      cardEl.dataset.status = t.status;
+      cardEl.querySelector('.timer-controls').innerHTML = timerControls(t);
     }
   }
 
@@ -315,12 +317,14 @@
           ${isAlarm
             ? `<input type="time" id="timer-alarm-time" class="timer-alarm-time" />`
             : `<div id="timer-duration-fields" class="timer-duration-fields">
-                <input type="number" id="timer-h" min="0" max="23" placeholder="hh" />
+                <input type="number" id="timer-h" min="0" max="24" placeholder="hh" />
                 <input type="number" id="timer-m" min="0" max="59" placeholder="mm" />
                 <input type="number" id="timer-s" min="0" max="59" placeholder="ss" />
               </div>`}
           <button class="btn" id="timer-add-btn">Start</button>
         </div>
+        ${isAlarm ? '<div class="timer-kind">Enter server local time. Cards show the next alarm in your device’s time zone.</div>' :
+          `<div class="timer-presets">${[5, 10, 15, 25].map(m => `<button class="btn secondary" data-minutes="${m}">${m} min</button>`).join('')}</div>`}
         <div id="timer-add-error"></div>
       </div>
       <div id="timers-list-wrap"><div class="empty-state">Loading…</div></div>
@@ -328,7 +332,16 @@
   }
 
   function wireTimerOrAlarmForm(kind) {
-    document.getElementById('timer-add-btn').addEventListener('click', async () => {
+    document.querySelectorAll('.timer-presets button').forEach(button => {
+      button.addEventListener('click', () => {
+        document.getElementById('timer-h').value = '';
+        document.getElementById('timer-m').value = button.dataset.minutes;
+        document.getElementById('timer-s').value = '';
+        document.getElementById('timer-add-btn').focus();
+      });
+    });
+    const start = document.getElementById('timer-add-btn');
+    start.addEventListener('click', async () => {
       const label = document.getElementById('timer-label').value.trim();
       const errorBox = document.getElementById('timer-add-error');
       errorBox.innerHTML = '';
@@ -338,6 +351,7 @@
         if (!t) { errorBox.innerHTML = `<div class="add-error">Pick a time for the alarm.</div>`; return; }
         body.targetTime = t;
       } else {
+        if ([...document.querySelectorAll('#timer-duration-fields input')].some(input => !input.reportValidity())) return;
         const h = Number(document.getElementById('timer-h').value) || 0;
         const m = Number(document.getElementById('timer-m').value) || 0;
         const s = Number(document.getElementById('timer-s').value) || 0;
@@ -346,20 +360,27 @@
         body.durationMs = durationMs;
       }
       try {
+        start.disabled = true;
         await api('/api/timers', { method: 'POST', body });
+        if (!start.isConnected) return;
         document.getElementById('timer-label').value = '';
         showToast('Started');
         poll();
       } catch (e) {
         errorBox.innerHTML = `<div class="add-error">${escapeHtml(e.message)}</div>`;
+      } finally {
+        start.disabled = false;
       }
     });
   }
 
   let lastRingingIds = new Set();
+  let clockRequest = 0;
   async function poll() {
+    const request = ++clockRequest;
     try {
       const timers = await api('/api/timers');
+      if (request !== clockRequest) return;
       renderTimerOrAlarmCards(timers, currentTab);
       const nowRinging = new Set(timers.filter((t) => t.status === 'ringing').map((t) => t.id));
       // Only beep in-browser on the transition into ringing, not every poll.
@@ -368,6 +389,7 @@
       }
       lastRingingIds = nowRinging;
     } catch (e) {
+      if (request !== clockRequest) return;
       const wrap = document.getElementById('timers-list-wrap');
       if (wrap) wrap.innerHTML = `<div class="empty-state">Could not load timers: ${escapeHtml(e.message)}</div>`;
     }
@@ -389,35 +411,10 @@
 
   function lapsHtml(t) {
     return t.laps.length
-      ? `<div class="sw-laps">${t.laps.slice().reverse().map((l, i) => `
-          <div class="sw-lap-row"><span>Lap ${t.laps.length - i}</span><span>${fmtElapsed(l.ms)}</span></div>
+      ? `<div class="sw-laps" data-latest="${t.laps.at(-1).id}">${t.laps.slice().reverse().map((l, i) => `
+          <div class="sw-lap-row"><span>Lap ${l.number ?? t.laps.length - i}</span><span>${fmtElapsed(l.ms)}</span></div>
         `).join('')}</div>`
       : '';
-  }
-
-  function wireStopwatchCardButtons(cardEl) {
-    const pauseBtn = cardEl.querySelector('.sw-pause-btn');
-    if (pauseBtn) pauseBtn.addEventListener('click', async () => {
-      await api(`/api/timers/stopwatches/${cardEl.dataset.id}/pause`, { method: 'POST' });
-      swPoll();
-    });
-    const resumeBtn = cardEl.querySelector('.sw-resume-btn');
-    if (resumeBtn) resumeBtn.addEventListener('click', async () => {
-      await api(`/api/timers/stopwatches/${cardEl.dataset.id}/resume`, { method: 'POST' });
-      swPoll();
-    });
-    cardEl.querySelector('.sw-lap-btn').addEventListener('click', async () => {
-      await api(`/api/timers/stopwatches/${cardEl.dataset.id}/lap`, { method: 'POST' });
-      swPoll();
-    });
-    cardEl.querySelector('.sw-reset-btn').addEventListener('click', async () => {
-      await api(`/api/timers/stopwatches/${cardEl.dataset.id}/reset`, { method: 'POST' });
-      swPoll();
-    });
-    cardEl.querySelector('.sw-remove-btn').addEventListener('click', async () => {
-      await api(`/api/timers/stopwatches/${cardEl.dataset.id}`, { method: 'DELETE' });
-      swPoll();
-    });
   }
 
   function buildStopwatchCard(t) {
@@ -430,16 +427,16 @@
         <div class="timer-label">${escapeHtml(t.label)}</div>
         <div class="sw-actions">
           ${t.running
-            ? `<button class="btn secondary sw-pause-btn" data-id="${t.id}">Pause</button>`
-            : `<button class="btn secondary sw-resume-btn" data-id="${t.id}">Resume</button>`}
-          <button class="btn secondary sw-lap-btn" data-id="${t.id}">Lap</button>
-          <button class="btn secondary sw-reset-btn" data-id="${t.id}">Reset</button>
-          <button class="del-btn sw-remove-btn" data-id="${t.id}" title="Remove">✕</button>
+            ? `<button class="btn secondary sw-pause-btn" data-action="pause" data-id="${t.id}">Pause</button>`
+            : `<button class="btn secondary sw-resume-btn" data-action="resume" data-id="${t.id}">Resume</button>`}
+          <button class="btn secondary sw-lap-btn" data-action="lap" data-id="${t.id}">Lap</button>
+          <button class="btn secondary sw-reset-btn" data-action="reset" data-id="${t.id}">Reset</button>
+          <button class="del-btn sw-remove-btn" data-action="remove" data-id="${t.id}" title="Remove">✕</button>
         </div>
         ${lapsHtml(t)}
       </div>
     `);
-    wireStopwatchCardButtons(cardEl);
+    wireActions(cardEl, '/api/timers/stopwatches/', swPoll);
     return cardEl;
   }
 
@@ -459,27 +456,14 @@
     if (t.running !== wasRunning) {
       const oldBtn = cardEl.querySelector('.sw-pause-btn, .sw-resume-btn');
       const newBtn = elFromHtml(t.running
-        ? `<button class="btn secondary sw-pause-btn" data-id="${t.id}">Pause</button>`
-        : `<button class="btn secondary sw-resume-btn" data-id="${t.id}">Resume</button>`);
+        ? `<button class="btn secondary sw-pause-btn" data-action="pause" data-id="${t.id}">Pause</button>`
+        : `<button class="btn secondary sw-resume-btn" data-action="resume" data-id="${t.id}">Resume</button>`);
       oldBtn.replaceWith(newBtn);
-      if (t.running) {
-        newBtn.addEventListener('click', async () => {
-          await api(`/api/timers/stopwatches/${cardEl.dataset.id}/pause`, { method: 'POST' });
-          swPoll();
-        });
-      } else {
-        newBtn.addEventListener('click', async () => {
-          await api(`/api/timers/stopwatches/${cardEl.dataset.id}/resume`, { method: 'POST' });
-          swPoll();
-        });
-      }
     }
 
-    // Laps only ever grow while a given stopwatch card is on screen -
-    // cheap to just re-render this one sub-section on count change.
+    // The newest lap changes even when the rolling list stays at 50 rows.
     const existingLaps = cardEl.querySelector('.sw-laps');
-    const existingCount = existingLaps ? existingLaps.querySelectorAll('.sw-lap-row').length : 0;
-    if (t.laps.length !== existingCount) {
+    if (t.laps.at(-1)?.id !== existingLaps?.dataset.latest) {
       const newLapsEl = lapsHtml(t) ? elFromHtml(lapsHtml(t)) : null;
       if (existingLaps) existingLaps.remove();
       if (newLapsEl) cardEl.appendChild(newLapsEl);
@@ -498,10 +482,13 @@
   }
 
   async function swPoll() {
+    const request = ++clockRequest;
     try {
       const stopwatches = await api('/api/timers/stopwatches');
+      if (request !== clockRequest) return;
       renderStopwatchCards(stopwatches);
     } catch (e) {
+      if (request !== clockRequest) return;
       const wrap = document.getElementById('sw-list-wrap');
       if (wrap) wrap.innerHTML = `<div class="empty-state">Could not load stopwatches: ${escapeHtml(e.message)}</div>`;
     }
@@ -609,6 +596,7 @@
   // ---------------- Entry point ----------------
 
   function render(subview) {
+    clockRequest++;
     if (pollTimer) clearInterval(pollTimer);
     lastRingingIds = new Set();
     const tab = TABS.some((t) => t.id === subview) ? subview : 'timer';
@@ -622,6 +610,7 @@
   }
 
   function cleanup() {
+    clockRequest++;
     if (pollTimer) clearInterval(pollTimer);
   }
 

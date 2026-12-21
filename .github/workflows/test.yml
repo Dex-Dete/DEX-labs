@@ -19,8 +19,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build release archives
+        run: node scripts/package-release.js
+      - name: Unpack Windows ZIP
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Expand-Archive -Path 'dist/*.zip' -DestinationPath unpacked
+      - name: Unpack Linux archive
+        if: runner.os == 'Linux'
+        run: mkdir unpacked && tar -xzf dist/*.tar.gz -C unpacked
       - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: unpacked
       - run: npm test
+        working-directory: unpacked
       - name: Check Linux entry points
         if: runner.os == 'Linux'
         run: |

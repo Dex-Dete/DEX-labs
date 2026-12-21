@@ -1,4 +1,4 @@
-# DEX Labs 1.7
+# DEX Labs 1.8
 
 DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js application serves the browser interface and API. An optional second service lists local websites.
 
@@ -12,6 +12,10 @@ DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js appl
 | Standby Mode | Display the clock, upcoming events, study activity and optional information panels |
 
 Open **Site settings** via the gear in the menu or at `/#/settings`. Save each section separately. Menu labels apply to this browser. Appearance, tool visibility, home screen, AirDrop and Standby settings apply across devices. If one section fails to load, use **Try again** in that section.
+
+In **Study**, pick a subject and choose Pomodoro. Select a focus / break preset or enter minutes. Only **Save as default** changes the preset shared across devices. Breaks and pauses are excluded from study time. Sessions under five seconds are discarded.
+
+In **Clock**, choose a duration and press Start. Paused countdowns persist across reloads and restarts. Resume or remove them before downgrading to an earlier release. Alarms use the server’s local time.
 
 ## Installation
 
@@ -37,7 +41,7 @@ Before upgrading, wait for active sessions and uploads to finish. Stop both serv
 
 The 1.7 release removes CCTV, YouTube Downloader, Daily Schedule and recurring disk and Google Drive backups. The app leaves their previous records and downloaded files in place. Protect old configuration files because they may contain credentials. Existing Drive copies remain on Drive. Revoke the old Drive authorization in your Google account if it is no longer needed. There is no automatic replacement backup service in this version.
 
-Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_7_1.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
+Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_8_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
 
 ## Troubleshooting
 

@@ -24,7 +24,6 @@
   const toastEl = document.getElementById('toast');
   let pollTimer = null;
   let audioCtx = null;
-  let lastPhase = null; // tracks Pomodoro phase across polls, to beep on transition
   let selectedMethod = 'stopwatch';
   let pendingSubjectId = null; // subject picked, waiting on method choice
   let statsYear = new Date().getFullYear();
@@ -131,6 +130,7 @@
   // "3h 25m" style, for stats tiles/bars where second-level precision
   // isn't useful.
   function fmtHoursShort(ms) {
+    if (ms > 0 && ms < 60000) return Math.max(1, Math.floor(ms / 1000)) + 's';
     const totalMin = Math.round(ms / 60000);
     const h = Math.floor(totalMin / 60);
     const m = totalMin % 60;
@@ -267,24 +267,8 @@
 
   // ================= STUDY tab (subjects + focus session) =================
 
-  async function renderStudyTab() {
-    const body = document.getElementById('study-tab-body');
-    body.innerHTML = `<div class="empty-state">Loading…</div>`;
-    let active;
-    try {
-      active = await api('/api/study/active');
-    } catch (e) {
-      body.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
-      return;
-    }
-    if (active) {
-      lastPhase = active.phase || null;
-      renderFocusView(active);
-      pollTimer = setInterval(pollFocus, 1000);
-    } else {
-      pendingSubjectId = null;
-      await renderSubjectPicker();
-    }
+  function renderStudyTab() {
+    return renderSession('study', 'study', renderSubjectPicker);
   }
 
   async function renderSubjectPicker() {
@@ -382,6 +366,10 @@
           <button class="study-method-btn" data-method="pomodoro">🍅 Pomodoro<br><span class="hint">Study/rest cycles</span></button>
         </div>
         <div class="study-pomodoro-settings" id="study-pomodoro-settings" style="display:none">
+          <div class="study-presets">
+            ${[[25,5], [50,10], [90,15]].map(([work, rest]) =>
+              `<button class="btn secondary" data-work="${work}" data-rest="${rest}">${work} / ${rest}</button>`).join('')}
+          </div>
           <label>Study minutes
             <input type="number" id="study-pomo-study" min="1" max="180" value="${settings.pomodoroStudyMin}" />
           </label>
@@ -390,7 +378,7 @@
           </label>
           <button class="btn secondary" id="study-pomo-save-btn">Save as default</button>
         </div>
-        <div class="study-settings-note" id="study-pomo-note" style="display:none">These minutes are saved forever and reused every time you start a Pomodoro session - changing them later never changes a session already in progress or already saved.</div>
+        <div class="study-settings-note" id="study-pomo-note" style="display:none">Choose focus / break minutes for this session. Save as default to reuse them across devices.</div>
         <div class="study-method-choice">
           <button class="btn" id="study-begin-btn">Begin studying</button>
           <button class="btn secondary" id="study-cancel-pick-btn">Cancel</button>
@@ -407,6 +395,12 @@
         document.getElementById('study-pomo-note').style.display = isPomo ? 'block' : 'none';
       });
     });
+    panel.querySelectorAll('[data-work]').forEach(button => {
+      button.addEventListener('click', () => {
+        panel.querySelector('#study-pomo-study').value = button.dataset.work;
+        panel.querySelector('#study-pomo-rest').value = button.dataset.rest;
+      });
+    });
     document.getElementById('study-pomo-save-btn').addEventListener('click', async () => {
       try {
         const studyMin = document.getElementById('study-pomo-study').value;
@@ -420,18 +414,15 @@
       const errBox = document.getElementById('study-begin-error');
       errBox.innerHTML = '';
       try {
-        // If Pomodoro is picked with unsaved edits to the minutes
-        // fields, save them first so this session (which freezes
-        // whatever `settings` currently holds) uses the values on
-        // screen rather than a stale in-memory copy.
+        const body = { subjectId: subject.id, method: selectedMethod };
         if (selectedMethod === 'pomodoro') {
-          const studyMin = document.getElementById('study-pomo-study').value;
-          const restMin = document.getElementById('study-pomo-rest').value;
-          await api('/api/study/settings', { method: 'PUT', body: { pomodoroStudyMin: studyMin, pomodoroRestMin: restMin } });
+          body.minutes = {
+            pomodoroStudyMin: panel.querySelector('#study-pomo-study').value,
+            pomodoroRestMin: panel.querySelector('#study-pomo-rest').value,
+          };
         }
-        await api('/api/study/active/start', { method: 'POST', body: { subjectId: subject.id, method: selectedMethod } });
-        lastPhase = null;
-        renderStudyTab();
+        await api('/api/study/active/start', { method: 'POST', body });
+        if (panel.isConnected) renderStudyTab();
       } catch (e) {
         errBox.innerHTML = `<div class="add-error">${escapeHtml(e.message)}</div>`;
       }
@@ -457,83 +448,117 @@
     `;
   }
 
-  function renderFocusView(active) {
+  async function renderSession(kind, prefix, picker) {
     const body = document.getElementById('study-tab-body');
-    const isPomo = active.method === 'pomodoro';
-    let ring, timeText, subText, phaseBadge = '';
-    if (isPomo) {
-      const frac = active.phaseDurationMs ? Math.max(0, Math.min(1, active.phaseRemainingMs / active.phaseDurationMs)) : 0;
-      ring = studyRingSvg({ fracRemaining: frac, phaseClass: active.phase === 'rest' ? 'rest' : '' });
-      timeText = fmtClock(active.phaseRemainingMs);
-      subText = active.phase === 'rest' ? 'left in this break' : 'left in this session';
-      phaseBadge = `<div class="study-focus-phase${active.phase === 'rest' ? ' rest' : ''}">${active.phase === 'rest' ? '☕ Break' : '📖 Studying'}</div>`;
-    } else {
-      ring = studyRingSvg({ fracRemaining: 1, spinForever: active.running, spinPaused: !active.running });
-      timeText = fmtClock(active.elapsedMs);
-      subText = 'elapsed';
-    }
-    body.innerHTML = `
-      <div class="study-focus">
-        <div class="study-focus-subject">${escapeHtml(active.subjectName)}</div>
-        ${phaseBadge}
-        <div class="study-ring-wrap">
-          ${ring}
-          <div class="study-ring-center">
-            <div class="study-ring-time">${timeText}</div>
-            <div class="study-ring-sub">${subText}</div>
-          </div>
-        </div>
-        ${isPomo ? `<div class="study-focus-cycles">${active.cyclesCompleted} full cycle${active.cyclesCompleted === 1 ? '' : 's'} completed · ${fmtHoursShort(active.studiedMs)} studied so far</div>` : ''}
-        <div class="study-focus-actions">
-          <button class="btn" id="study-pauseresume-btn">${active.running ? 'Pause' : 'Resume'}</button>
-          <button class="btn" id="study-finish-btn">Stop &amp; Save</button>
-          <button class="btn secondary" id="study-cancel-btn">Cancel (don't save)</button>
-        </div>
-      </div>
-    `;
-    document.getElementById('study-pauseresume-btn').addEventListener('click', async () => {
-      try {
-        await api(active.running ? '/api/study/active/pause' : '/api/study/active/resume', { method: 'POST' });
-        pollFocus();
-      } catch (e) { showToast(e.message); }
-    });
-    document.getElementById('study-finish-btn').addEventListener('click', async () => {
-      if (pollTimer) clearInterval(pollTimer);
-      try {
-        const result = await api('/api/study/active/finish', { method: 'POST' });
-        if (result.discarded) showToast("That was too short to save - discarded.");
-        else showToast(`Saved ${fmtHoursShort(result.session.durationMs)} studied`);
-      } catch (e) { showToast(e.message); }
-      renderStudyTab();
-    });
-    document.getElementById('study-cancel-btn').addEventListener('click', async () => {
-      if (!confirm('Discard this session without saving any time?')) return;
-      if (pollTimer) clearInterval(pollTimer);
-      try {
-        await api('/api/study/active/cancel', { method: 'POST' });
-        showToast('Session discarded');
-      } catch (e) { showToast(e.message); }
-      renderStudyTab();
-    });
-  }
-
-  async function pollFocus() {
+    const url = '/api/study/' + (kind === 'study' ? '' : kind + '/') + 'active';
+    const reload = () => renderSession(kind, prefix, picker);
+    clearTimeout(pollTimer);
     let active;
     try {
-      active = await api('/api/study/active');
-    } catch (e) {
-      return; // transient error - just try again next tick
-    }
-    if (!active) {
-      if (pollTimer) clearInterval(pollTimer);
-      renderStudyTab();
+      active = await api(url);
+    } catch (error) {
+      body.textContent = error.message;
       return;
     }
-    if (active.method === 'pomodoro' && lastPhase && active.phase !== lastPhase) {
-      playPhaseBeep(active.phase === 'rest');
+    if (!body.isConnected) return;
+    if (!active) {
+      if (kind === 'study') pendingSubjectId = null;
+      return picker();
     }
-    lastPhase = active.phase || null;
-    renderFocusView(active);
+
+    const pomo = active.method === 'pomodoro';
+    body.innerHTML = `
+      <div class="study-${kind}-scope">
+        <div class="study-focus">
+          <div class="study-focus-subject"></div>
+          ${pomo ? '<div class="study-focus-phase"></div>' : ''}
+          <div class="study-ring-wrap">
+            ${studyRingSvg({ fracRemaining: 1, spinForever: !pomo })}
+            <div class="study-ring-center">
+              <div class="study-ring-time"></div>
+              <div class="study-ring-sub"></div>
+            </div>
+          </div>
+          ${pomo ? '<div class="study-focus-cycles"></div>' : ''}
+          <div class="study-focus-actions">
+            <button class="btn" id="${prefix}-pauseresume-btn"></button>
+            <button class="btn" id="${prefix}-finish-btn">Stop &amp; Save</button>
+            <button class="btn secondary" id="${prefix}-cancel-btn">Cancel (don't save)</button>
+          </div>
+          <div class="add-error" role="status"></div>
+        </div>
+      </div>`;
+    const focus = body.querySelector('.study-focus');
+    const find = selector => focus.querySelector(selector);
+    const toggle = find('#' + prefix + '-pauseresume-btn');
+    const ring = find('.study-ring-progress');
+    const status = find('[role="status"]');
+    let saving = false;
+
+    function paint(session) {
+      const rest = session.phase === 'rest';
+      if (pomo && session.phase !== active.phase) playPhaseBeep(rest);
+      active = session;
+      find('.study-focus-subject').textContent = session.subjectName;
+      toggle.textContent = session.running ? 'Pause' : 'Resume';
+      ring.classList.toggle('spin-paused', !session.running);
+      const ms = pomo ? Math.ceil(session.phaseRemainingMs / 1000) * 1000 : session.elapsedMs;
+      find('.study-ring-time').textContent = fmtClock(ms);
+      find('.study-ring-sub').textContent = !session.running ? 'Paused' : pomo ? 'remaining' : 'elapsed';
+      if (pomo) {
+        ring.classList.toggle('rest', rest);
+        ring.setAttribute('stroke-dashoffset', 2 * Math.PI * 45 * (1 - session.phaseRemainingMs / session.phaseDurationMs));
+        const badge = find('.study-focus-phase');
+        badge.classList.toggle('rest', rest);
+        badge.textContent = (rest ? 'Break' : 'Focus') + ' · Cycle ' + (session.cyclesCompleted + 1);
+        const next = rest ? session.pomodoroStudyMin + ' min focus' : session.pomodoroRestMin + ' min break';
+        find('.study-focus-cycles').textContent = fmtClock(session.studiedMs) + ' studied · Next ' + next;
+      }
+    }
+
+    let generation = 0;
+    async function refresh() {
+      const request = generation;
+      try {
+        const session = await api(url);
+        if (!focus.isConnected || request !== generation) return;
+        if (session?.id !== active.id) return reload();
+        status.textContent = '';
+        paint(session);
+      } catch {
+        if (!focus.isConnected || request !== generation) return;
+        status.textContent = 'Connection lost. Retrying…';
+      }
+      pollTimer = setTimeout(refresh, 1000);
+    }
+
+    async function act(action) {
+      if (saving) return;
+      if (action === 'cancel' && !confirm('Discard this session without saving any time?')) return;
+      saving = true;
+      generation++;
+      clearTimeout(pollTimer);
+      try {
+        const result = await api(url + '/' + action, { method: 'POST', body: { sessionId: active.id } });
+        if (!focus.isConnected) return;
+        if (action === 'finish' || action === 'cancel') {
+          if (action === 'cancel') showToast('Session discarded');
+          else showToast(result.discarded ? 'Sessions under 5 seconds are discarded.' : 'Saved ' + fmtHoursShort(result.session.durationMs));
+          return reload();
+        }
+        paint(result);
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        saving = false;
+      }
+      if (focus.isConnected) pollTimer = setTimeout(refresh, 1000);
+    }
+    toggle.onclick = () => act(active.running ? 'pause' : 'resume');
+    find('#' + prefix + '-finish-btn').onclick = () => act('finish');
+    find('#' + prefix + '-cancel-btn').onclick = () => act('cancel');
+    paint(active);
+    pollTimer = setTimeout(refresh, 1000);
   }
 
   // ================= REC tab (v1.2.1) =================
@@ -548,22 +573,8 @@
   // recSessions/activeRecSession - see its header comment for why this
   // is kept fully independent of Study's own session tracking).
 
-  async function renderRecTab() {
-    const body = document.getElementById('study-tab-body');
-    body.innerHTML = `<div class="empty-state">Loading…</div>`;
-    let active;
-    try {
-      active = await api('/api/study/rec/active');
-    } catch (e) {
-      body.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
-      return;
-    }
-    if (active) {
-      renderRecFocusView(active);
-      pollTimer = setInterval(pollRecFocus, 1000);
-    } else {
-      await renderRecSubjectPicker();
-    }
+  function renderRecTab() {
+    return renderSession('rec', 'rec', renderRecSubjectPicker);
   }
 
   function renderManualRecForm(subjects) {
@@ -630,7 +641,7 @@
       card.addEventListener('click', async () => {
         try {
           await api('/api/study/rec/active/start', { method: 'POST', body: { subjectId: s.id } });
-          renderRecTab();
+          if (card.isConnected) renderRecTab();
         } catch (e) { showToast(e.message); }
       });
       grid.appendChild(card);
@@ -652,69 +663,6 @@
         } catch (e) { showToast(e.message); }
       });
     }
-  }
-
-  function renderRecFocusView(active) {
-    const body = document.getElementById('study-tab-body');
-    const ring = studyRingSvg({ fracRemaining: 1, spinForever: active.running, spinPaused: !active.running });
-    body.innerHTML = `
-      <div class="study-rec-scope">
-        <div class="study-focus">
-          <div class="study-focus-subject">${escapeHtml(active.subjectName)}</div>
-          <div class="study-ring-wrap">
-            ${ring}
-            <div class="study-ring-center">
-              <div class="study-ring-time">${fmtClock(active.elapsedMs)}</div>
-              <div class="study-ring-sub">elapsed</div>
-            </div>
-          </div>
-          <div class="study-focus-actions">
-            <button class="btn" id="rec-pauseresume-btn">${active.running ? 'Pause' : 'Resume'}</button>
-            <button class="btn" id="rec-finish-btn">Stop &amp; Save</button>
-            <button class="btn secondary" id="rec-cancel-btn">Cancel (don't save)</button>
-          </div>
-        </div>
-      </div>
-    `;
-    document.getElementById('rec-pauseresume-btn').addEventListener('click', async () => {
-      try {
-        await api(active.running ? '/api/study/rec/active/pause' : '/api/study/rec/active/resume', { method: 'POST' });
-        pollRecFocus();
-      } catch (e) { showToast(e.message); }
-    });
-    document.getElementById('rec-finish-btn').addEventListener('click', async () => {
-      if (pollTimer) clearInterval(pollTimer);
-      try {
-        const result = await api('/api/study/rec/active/finish', { method: 'POST' });
-        if (result.discarded) showToast("That was too short to save - discarded.");
-        else showToast(`Saved ${fmtHoursShort(result.session.durationMs)} watched`);
-      } catch (e) { showToast(e.message); }
-      renderRecTab();
-    });
-    document.getElementById('rec-cancel-btn').addEventListener('click', async () => {
-      if (!confirm("Discard this Rec timer without saving any time?")) return;
-      if (pollTimer) clearInterval(pollTimer);
-      try {
-        await api('/api/study/rec/active/cancel', { method: 'POST' });
-        showToast('Rec timer discarded');
-      } catch (e) { showToast(e.message); }
-      renderRecTab();
-    });
-  }
-
-  async function pollRecFocus() {
-    let active;
-    try {
-      active = await api('/api/study/rec/active');
-    } catch (e) {
-      return; // transient error - just try again next tick
-    }
-    if (!active) {
-      if (pollTimer) clearInterval(pollTimer);
-      renderRecTab();
-      return;
-    }
-    renderRecFocusView(active);
   }
 
   // ================= PAPER tab (v1.3.7) =================
@@ -758,22 +706,8 @@
     `;
   }
 
-  async function renderPaperTab() {
-    const body = document.getElementById('study-tab-body');
-    body.innerHTML = `<div class="empty-state">Loading…</div>`;
-    let active;
-    try {
-      active = await api('/api/study/paper/active');
-    } catch (e) {
-      body.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
-      return;
-    }
-    if (active) {
-      renderPaperFocusView(active);
-      pollTimer = setInterval(pollPaperFocus, 1000);
-    } else {
-      await renderPaperSubjectPicker();
-    }
+  function renderPaperTab() {
+    return renderSession('paper', 'ppr', renderPaperSubjectPicker);
   }
 
   async function renderPaperSubjectPicker() {
@@ -808,7 +742,7 @@
       card.addEventListener('click', async () => {
         try {
           await api('/api/study/paper/active/start', { method: 'POST', body: { subjectId: s.id } });
-          renderPaperTab();
+          if (card.isConnected) renderPaperTab();
         } catch (e) { showToast(e.message); }
       });
       grid.appendChild(card);
@@ -830,69 +764,6 @@
         } catch (e) { showToast(e.message); }
       });
     }
-  }
-
-  function renderPaperFocusView(active) {
-    const body = document.getElementById('study-tab-body');
-    const ring = studyRingSvg({ fracRemaining: 1, spinForever: active.running, spinPaused: !active.running });
-    body.innerHTML = `
-      <div class="study-paper-scope">
-        <div class="study-focus">
-          <div class="study-focus-subject">${escapeHtml(active.subjectName)}</div>
-          <div class="study-ring-wrap">
-            ${ring}
-            <div class="study-ring-center">
-              <div class="study-ring-time">${fmtClock(active.elapsedMs)}</div>
-              <div class="study-ring-sub">elapsed</div>
-            </div>
-          </div>
-          <div class="study-focus-actions">
-            <button class="btn" id="ppr-pauseresume-btn">${active.running ? 'Pause' : 'Resume'}</button>
-            <button class="btn" id="ppr-finish-btn">Stop &amp; Save</button>
-            <button class="btn secondary" id="ppr-cancel-btn">Cancel (don't save)</button>
-          </div>
-        </div>
-      </div>
-    `;
-    document.getElementById('ppr-pauseresume-btn').addEventListener('click', async () => {
-      try {
-        await api(active.running ? '/api/study/paper/active/pause' : '/api/study/paper/active/resume', { method: 'POST' });
-        pollPaperFocus();
-      } catch (e) { showToast(e.message); }
-    });
-    document.getElementById('ppr-finish-btn').addEventListener('click', async () => {
-      if (pollTimer) clearInterval(pollTimer);
-      try {
-        const result = await api('/api/study/paper/active/finish', { method: 'POST' });
-        if (result.discarded) showToast("That was too short to save - discarded.");
-        else showToast(`Saved ${fmtHoursShort(result.session.durationMs)} on paper`);
-      } catch (e) { showToast(e.message); }
-      renderPaperTab();
-    });
-    document.getElementById('ppr-cancel-btn').addEventListener('click', async () => {
-      if (!confirm("Discard this Paper timer without saving any time?")) return;
-      if (pollTimer) clearInterval(pollTimer);
-      try {
-        await api('/api/study/paper/active/cancel', { method: 'POST' });
-        showToast('Paper timer discarded');
-      } catch (e) { showToast(e.message); }
-      renderPaperTab();
-    });
-  }
-
-  async function pollPaperFocus() {
-    let active;
-    try {
-      active = await api('/api/study/paper/active');
-    } catch (e) {
-      return; // transient error - just try again next tick
-    }
-    if (!active) {
-      if (pollTimer) clearInterval(pollTimer);
-      renderPaperTab();
-      return;
-    }
-    renderPaperFocusView(active);
   }
 
   // ================= STATS tab =================
@@ -1521,7 +1392,7 @@
   }
 
   async function render(subview) {
-    if (pollTimer) clearInterval(pollTimer);
+    clearTimeout(pollTimer);
     const tab = TABS.some((t) => t.id === subview) ? subview : 'study';
     renderShell(tab);
     if (tab === 'study') await renderStudyTab();
@@ -1533,7 +1404,7 @@
   }
 
   function cleanup() {
-    if (pollTimer) clearInterval(pollTimer);
+    clearTimeout(pollTimer);
   }
 
   window.Study = { render, cleanup };

@@ -1,3 +1,11 @@
+# DEX Labs v1.8.0 - Changes
+
+- Study adds focus and break presets, one-off Pomodoro durations and a live next-phase preview. Timer controls keep keyboard focus during refreshes.
+- Study, Rec and Paper reject stale actions from another device. Session writes preserve the last committed state on failure.
+- Clock adds countdown presets and persistent pause and resume. Dismissed cards disappear immediately. Stopwatch lap numbers continue past 50.
+- Clock, Study and To-Do reject impossible calendar dates. Running stopwatches defer updates.
+- CI installs and tests the packaged app on Windows and Linux.
+
 # DEX Labs v1.7.1 - Changes
 
 - Site settings now has independent Appearance, Navigation, AirDrop and Standby sections, with mobile controls and retry buttons.

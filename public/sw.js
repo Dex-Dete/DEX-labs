@@ -1,4 +1,4 @@
-// DEX Labs service worker - v1.7.1.
+// DEX Labs service worker - v1.8.0.
 //
 // Installed only in a secure context (localhost or HTTPS; index.html
 // gates registration). Gives Edge/Brave/Chrome the installable-app
@@ -10,7 +10,7 @@
 // never be cached or queued behind a promise), and everything else is
 // network-first, so updates are always seen the moment the server
 // changes a file. The cache only ever serves as an offline fallback.
-const CACHE = 'dex-labs-shell-v1.7.1';
+const CACHE = 'dex-labs-shell-v1.8.0';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
