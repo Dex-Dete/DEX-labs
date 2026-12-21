@@ -1,3 +1,7 @@
+# DEX Labs v1.9.2 - Changes
+
+- Removed Google Drive backup and connection controls. Daily local backups, manual ZIP downloads and recovery remain available.
+
 # DEX Labs v1.9.1 - Changes
 
 - Passwords can now be six characters or longer. Existing passwords and remembered sessions continue to work.

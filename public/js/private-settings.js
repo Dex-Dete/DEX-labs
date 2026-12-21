@@ -53,19 +53,12 @@ window.PrivateSettings = (() => {
         area.innerHTML = `<div class="snapshot-grid">
           <div><h3>${data.running ? 'Backing up…' : data.last ? 'Last verified backup' : 'Local backups'}</h3>
           <p>${data.last ? date(data.last) : 'Your first backup is ready to run.'}</p></div>
-          <p>Includes lessons, available attachments, Study, Clock, tasks, settings and the site directory. Excludes passwords, tokens, clipboard and temporary shares.</p>
+          <p>Backups stay on this server. Includes lessons, available attachments, Study, Clock, tasks, settings and the site directory. Excludes passwords, tokens, clipboard and temporary shares.</p>
           ${data.missing ? `<p role="alert">${data.missing} missing attachments could not be included.</p>` : ''}
           ${data.error ? '<p role="alert">Backup failed. Check data files and available space.</p>' : ''}
           <label class="pref-toggle">Daily backup · keep 7 local copies<input type="checkbox" role="switch" ${data.daily ? 'checked' : ''}></label>
           <div class="pref-actions"><button data-action="run" class="btn" ${data.running ? 'disabled' : ''}>Back up now</button>
           <button data-action="refresh" class="btn secondary">Refresh</button></div>
-          <div><h3>Google Drive</h3>
-          <p>${data.connected ? data.driveError ? 'Upload failed. Your local backup is safe. Retrying automatically.' :
-            data.synced ? 'Last verified upload · ' + date(data.synced) : 'Connected · waiting for upload' :
-            'Connect with rclone to upload your latest backup and future copies to DEX Labs Backups. ZIP files are unencrypted. Cloud copies stay until you delete them.'}</p></div>
-          ${data.connected ? '<button class="btn secondary" data-action="disconnect">Disconnect Drive</button>' :
-            data.local ? '<button class="btn" data-action="connect">Connect Google Drive</button>' :
-            '<p><a class="btn" href="dexlabs-drive://connect">Connect Google Drive</a></p><p>Use the computer with the DEX Labs Drive shortcut. Approve Google access, then refresh here.</p>'}
           <h3>Recovery files</h3><p>Download a ZIP. Use the recovery tool in README.md to verify it in a new folder before replacing any data.</p>
           ${data.files.map(f => `<a class="snapshot-link" href="${base}/download/${f.name}" download>${date(f.date)} · ${Math.max(1, Math.ceil(f.size / 1024)).toLocaleString()} KB ↓</a>`).join('')}
           <span role="status"></span></div>`;
@@ -78,20 +71,14 @@ window.PrivateSettings = (() => {
         area.querySelectorAll('button').forEach(btn => {
           btn.onclick = async () => {
             const action = btn.dataset.action;
-            if (action === 'disconnect' && !confirm('Remove the local Drive connection? Existing Drive files will remain.')) return;
             btn.disabled = true;
             try {
-              if (action === 'connect') {
-                const result = await call(base + '/connect', {});
-                location.assign(result.url);
-                return;
-              }
-              if (action !== 'refresh') await call(base + (action === 'run' ? '' : '/' + action), {});
+              if (action === 'run') await call(base, {});
               await refresh();
             } catch (error) { status.textContent = error.message; btn.disabled = false; }
           };
         });
-        if (data.running || data.connecting) timer = setTimeout(refresh, 2000);
+        if (data.running) timer = setTimeout(refresh, 2000);
       } catch (error) {
         area.textContent = error.message + ' ';
         const retry = document.createElement('button');

@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.9.2 (for future sessions)
+
+Backups are local only. Do not load legacy cloud credentials or upload recovery files. Keep local scheduling, retention and restore checks.
+
 ## v1.9.1 (for future sessions)
 
 Password setup, login and password changes accept six or more characters within the JSON request limit. Keep the forms and server validation aligned.

@@ -371,6 +371,23 @@ test('verified backups contain durable records and attachments, never credential
   await assert.rejects(backups.verify(path.join(tmp, 'bad.zip')));
 });
 
+test('backups stay local after upgrading a previously connected installation', async () => {
+  const backups = require(path.join(app, 'lib/snapshots'));
+  const state = { daily: true, last: Date.now(), driveError: true, synced: 1, uploaded: 'old.zip' };
+  backups.save(state);
+  const files = backups.history();
+  await backups.tick();
+  assert.deepEqual(backups.history(), files);
+  const status = await request('/api/snapshots');
+  for (const key of ['connected', 'connecting', 'synced', 'uploaded', 'driveError']) assert.ok(!(key in status));
+  for (const action of ['connect', 'disconnect']) await request('/api/snapshots/' + action, 'POST', {}, 404);
+  assert.doesNotMatch(await request('/js/private-settings.js'), /Google Drive|dexlabs-drive|rclone/);
+  backups.save({ last: 0 });
+  await backups.tick();
+  assert.notEqual(backups.history()[0], files[0]);
+  assert.equal(backups.history().length, 7);
+});
+
 test('password rotation and logout revoke remembered sessions on both servers', async () => {
   const password = require('node:crypto').randomUUID().slice(0, 6);
   const post = (action, body, session = cookie) => fetch(main + '/auth/' + action, {
@@ -437,19 +454,4 @@ test('first setup is restricted to the host or pinned HTTPS owner and sessions s
   assert.equal(changed.status, 200);
   req.headers.cookie = changed.headers.get('set-cookie').split(';')[0];
   assert.equal((await change(long, password)).status, 200);
-});
-
-test('Drive failures preserve local backups and the latest copy can retry', async t => {
-  const drive = require(path.join(app, 'lib/drive'));
-  const backups = require(path.join(app, 'lib/snapshots'));
-  t.mock.method(drive, 'connected', () => true);
-  t.mock.method(drive, 'upload', async () => { throw new Error('offline'); });
-  assert.ok(await backups.run());
-  const state = backups.status();
-  assert.equal(state.driveError, true);
-  assert.equal(state.files.length, 7);
-  drive.upload.mock.mockImplementation(async file => backups.verify(file));
-  assert.ok(await backups.run(true));
-  assert.equal(backups.status().uploaded, state.files[0].name);
-  assert.equal(backups.status().driveError, false);
 });
