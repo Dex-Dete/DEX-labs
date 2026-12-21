@@ -166,20 +166,20 @@ html[data-theme="dark"] .sbm-root.sbm-ultra {
   .sbm-grid { grid-template-columns: 1fr; }
 }
 
-#sbm-stats { grid-column: 1 / -1; min-width: 0; font-variant-numeric: tabular-nums; }
+#sbm-stats { min-width: 0; font-variant-numeric: tabular-nums; }
 .sbm-system-head, .sbm-system-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sbm-system-head { justify-content: space-between; color: var(--ink-soft); font-size: .85rem; }
 .sbm-system-head .sbm-section-title { margin: 0; }
-.sbm-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin: 16px 0; }
-.sbm-meter .sbm-stat-bar { margin: 7px 0; }
+.sbm-meters { display: grid; gap: 8px; margin: 10px 0; }
+.sbm-meter { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 6px; align-items: baseline; font-size: .82rem; }
+.sbm-meter .sbm-stat-row { display: contents; }
+.sbm-meter .sbm-stat-row strong:last-child { grid-column: 3; grid-row: 1; }
+.sbm-meter .sbm-stat-detail { grid-column: 2; grid-row: 1; text-align: center; font-size: .76rem; }
+.sbm-meter .sbm-stat-bar { grid-column: 1 / -1; margin: 0; height: 4px; }
 .sbm-meter:nth-child(2) .sbm-stat-bar-fill { background: #26998d; }
 .sbm-meter:nth-child(3) .sbm-stat-bar-fill { background: #cb912e; }
 .sbm-stat-detail { color: var(--ink-soft); font-size: .82rem; }
-.sbm-system-top { border-top: 1px solid var(--margin); padding-top: 12px; font-size: .9rem; }
-.sbm-system-top span { color: var(--ink-soft); }
+.sbm-system-top { border-top: 1px solid var(--margin); padding-top: 7px; font-size: .82rem; gap: 5px; }
+.sbm-system-top span { font-size: .76rem; color: var(--ink-soft); }
 .sbm-system-top strong { overflow-wrap: anywhere; flex: 1; min-width: 5rem; }
-.sbm-system-top b { background: var(--sbm-accent-soft); padding: 4px 10px; border-radius: 8px; }
-@media (max-width: 740px) {
-  .sbm-meters { grid-template-columns: 1fr; gap: 13px; }
-  .sbm-meter .sbm-stat-bar { margin: 5px 0; }
-}
+.sbm-system-top b { background: var(--sbm-accent-soft); padding: 3px 6px; border-radius: 8px; }

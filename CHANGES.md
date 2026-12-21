@@ -1,3 +1,7 @@
+# DEX Labs v1.11.1 - Changes
+
+Standby server readings now fit a single card alongside the other panels. CPU, temperature, RAM, swap, process count and top app remain visible.
+
 # DEX Labs v1.11.0 - Changes
 
 - Added Calendar with month, week and agenda views, day details, desktop drag and drop, and separate visibility controls for tasks, events and completed work.

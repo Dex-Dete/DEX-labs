@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.11.1 (for future sessions)
+
+Keep Server in one Standby grid cell. Test narrow cards with missing sensors and long app names.
+
 ## v1.11.0 (for future sessions)
 
 Load todos.js before calendar.js for the shared DexPlanner editor and refresh logic. Keep Calendar on the existing /api/todos and /api/events stores. Legacy items lack optional planning fields. Preserve doneAt for Study history when editing a completed task. Clock events use local dates with optional same-day times.
