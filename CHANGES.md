@@ -1,3 +1,9 @@
+# DEX Labs v1.7.1 - Changes
+
+- Site settings now has independent Appearance, Navigation, AirDrop and Standby sections, with mobile controls and retry buttons.
+- Versioned browser assets prevent old Settings code from requesting retired services after an upgrade.
+- Navigation and theme changes apply immediately. Each section keeps its own unsaved edits while switching sections.
+
 # DEX Labs v1.7.0 - Changes
 
 - Unified Windows and Linux application sources and locked dependencies.

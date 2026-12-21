@@ -176,3 +176,38 @@ test('retired data survives startup and leftover scripts are not loaded', async 
     assert.equal(fs.readFileSync(path.join(app, 'data', file + '.json'), 'utf8'), '{"saved":true}');
   }
 });
+
+test('the app shell loads release-specific styles and scripts without retired APIs', async () => {
+  const version = require('../package.json').version;
+  const html = await request('/');
+  const assets = [...html.matchAll(/(?:href|src)="(\/(?:css|js)\/[^"]+)"/g)].map(m => m[1]);
+  assert.ok(assets.includes('/js/settings.js?v=' + version));
+  assert.ok(assets.includes('/css/settings.css?v=' + version));
+  for (const asset of assets) {
+    assert.ok(asset.endsWith('?v=' + version), asset);
+    await request(asset);
+  }
+  const script = await request('/js/settings.js?v=' + version);
+  assert.doesNotMatch(script, /\/api\/(backup|cctv|schedule|ytdownload)/);
+  assert.ok((await request('/sw.js')).includes('dex-labs-shell-v' + version));
+});
+
+test('site settings can independently save and read back each section', async () => {
+  for (const [suffix, fields] of [
+    ['/theme', { mode: 'auto', darkStartHour: 20, darkEndHour: 6 }],
+    ['/subsystems', { hiddenSubsystems: ['todos'], defaultLandingSubsystem: 'study' }],
+    ['/sbm', { sbmStatsEnabled: false, sbmClockFormat: '12', sbmCreatureSize: 8 }],
+    ['', { airdropMaxUsageGB: 12, airdropStyle: 'apple', airdropAutoCopy: false }],
+  ]) {
+    const endpoint = '/api/settings' + suffix;
+    const saved = await request(endpoint, 'PUT', fields);
+    const current = await request(endpoint);
+    for (const [field, value] of Object.entries(fields)) {
+      const key = ({ darkStartHour: 'startHour', darkEndHour: 'endHour' })[field] || field;
+      assert.deepEqual(saved[key], value);
+      assert.deepEqual(current[key], value);
+    }
+  }
+  await request('/api/settings/theme', 'PUT', { darkStartHour: 25 }, 400);
+  assert.equal((await request('/api/settings/theme')).startHour, 20);
+});

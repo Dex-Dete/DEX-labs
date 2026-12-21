@@ -1,376 +1,205 @@
-// Settings: a self-contained module, same isolation pattern as
-// Settings for first-run AirDrop preferences and existing installations.
-// settings" (AirDrop max usage + save location) and manages the
-// first-run setup flow - see app.js's route() for the redirect logic
-// that sends the user here until setupComplete is true.
 (() => {
-  const toastEl = document.getElementById('toast');
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    }[c]));
-  }
-
-  function showToast(msg) {
-    toastEl.textContent = msg;
-    toastEl.classList.add('show');
-    clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2600);
-  }
-
-  async function api(path, opts = {}) {
-    const res = await fetch(path, {
-      headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
-      ...opts,
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
-    });
-    let data = null;
-    try { data = await res.json(); } catch (e) { /* no body */ }
-    if (!res.ok) throw new Error((data && data.error) || 'Something went wrong');
-    return data;
+  async function request(endpoint, body) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch('/api/settings' + endpoint, {
+        cache: 'no-store', signal: controller.signal,
+        ...(body && { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || 'Server returned HTTP ' + response.status + '.');
+      if (!data || typeof data !== 'object') throw new Error('The server sent an invalid response.');
+      return data;
+    } catch (error) {
+      if (error.name === 'AbortError') throw new Error('The server took too long to respond.');
+      throw error;
+    } finally { clearTimeout(timeout); }
   }
 
   async function isSetupComplete() {
+    try { return !!(await request('')).setupComplete; }
+    catch { return true; } // A network failure should not block other tools.
+  }
+
+  function select(id, title, options, current) {
+    return `<label class="pref-field">${title}<select id="${id}" name="${id}">${options.map(([key, label]) =>
+      `<option value="${escape(key)}" ${String(key) === String(current) ? 'selected' : ''}>${escape(label)}</option>`
+    ).join('')}</select></label>`;
+  }
+
+  function toggle(id, label, checked) {
+    return `<label class="pref-toggle">${escape(label)}<input type="checkbox" role="switch" name="${id}" id="${id}" ${checked ? 'checked' : ''}></label>`;
+  }
+
+  const hours = Array.from({ length: 24 }, (_, h) => [h, String(h).padStart(2, '0') + ':00']);
+  const sections = {
+    theme: {
+      title: 'Appearance', endpoint: '/theme', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 2v20M12 5a7 7 0 0 1 0 14Z',
+      fields: t => `
+        <fieldset><legend>Theme</legend><div class="pref-themes">
+        ${['auto', 'light', 'dark'].map((mode,i) => `<label>
+          <input type="radio" name="mode" value="${mode}" ${t.mode === mode ? 'checked' : ''} required>
+          <span><i class="sample-${mode}" aria-hidden="true"></i>${['Auto','Light','Dark'][i]}</span>
+        </label>`).join('')}</div></fieldset>
+        <p>Light and dark overrides last 24 hours. Auto follows the server clock.</p>
+        <div class="pref-pair">
+        ${select('set-theme-start','Dark from',hours,t.startHour)}
+        ${select('set-theme-end','Light from',hours,t.endHour)}
+        </div>`,
+      values: f => ({ mode: f.mode.value, darkStartHour: +f['set-theme-start'].value, darkEndHour: +f['set-theme-end'].value }),
+      saved: result => window.DexTheme.apply(result.effective),
+    },
+    menu: {
+      title: 'Navigation', endpoint: '/subsystems', icon: 'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',
+      fields: data => `
+        ${select('labels','Menu labels on this device',[['icon','Icons only'],['name','Full names']],window.DexNavMode.get())}
+        ${select('set-landing-select','Home screen',data.subsystems.map(s => [s.id,s.label]),data.defaultLandingSubsystem)}
+        <fieldset><legend>Visible tools</legend>
+        ${data.subsystems.map(s => toggle('tool-'+s.id,s.label,!data.hiddenSubsystems.includes(s.id))).join('')}</fieldset>`,
+      init(form) {
+        const home = form.elements['set-landing-select'];
+        const tools = [...form.querySelectorAll('[id^="tool-"]')];
+        function sync() {
+          const previous = home.value;
+          const visible = tools.filter(t => t.checked);
+          home.replaceChildren(...visible.map(t => new Option(t.parentNode.textContent, t.id.slice(5))));
+          if ([...home.options].some(o => o.value === previous)) home.value = previous;
+          for (const tool of tools) tool.disabled = visible.length === 1 && tool.checked;
+        }
+        tools.forEach(t => t.addEventListener('change', sync));
+        sync();
+      },
+      values: f => ({
+        hiddenSubsystems: [...f].filter(t => t.id.startsWith('tool-') && !t.checked).map(t => t.id.slice(5)),
+        defaultLandingSubsystem: f['set-landing-select'].value,
+      }),
+      saved(data, f) {
+        window.DexNavMode.set(f.labels.value);
+        window.DexNavMode.refresh(data);
+      },
+    },
+    air: {
+      title: 'AirDrop', endpoint: '', icon: 'M4 18a10 10 0 1 1 16 0M7 15a6 6 0 1 1 10 0M12 13l-5 8h10Z',
+      fields: data => `
+        ${data.setupComplete ? '' : '<div class="setup-required-banner">Save your AirDrop preferences to finish setup.</div>'}
+        <label class="pref-field">Storage limit (GB)
+          <input id="set-airdrop-max" type="number" required min="0.001" max="2000" step="any" inputmode="decimal" value="${escape(data.airdropMaxUsageGB)}">
+        </label>
+        <label class="pref-field">Save folder on the server
+          <input id="set-airdrop-location" type="text" placeholder="Default folder" value="${escape(data.airdropSaveLocation)}">
+        </label>
+        <p>Enter a full path or leave this blank to use uploads-airdrop.</p>
+        ${select('set-airdrop-style','File sharing layout',[['classic','Classic'],['apple','Apple AirDrop']], data.airdropStyle)}
+        ${toggle('set-airdrop-autocopy','Copy incoming text to the server clipboard',data.airdropAutoCopy)}`,
+      values: f => ({
+        airdropMaxUsageGB: +f['set-airdrop-max'].value,
+        airdropSaveLocation: f['set-airdrop-location'].value.trim(),
+        airdropStyle: f['set-airdrop-style'].value,
+        airdropAutoCopy: f['set-airdrop-autocopy'].checked,
+      }),
+    },
+    standby: {
+      title: 'Standby', endpoint: '/sbm', icon: 'M2 4h20v13H2ZM12 17v4M7 21h10M12 7v4l3 1',
+      fields: d => `
+        ${select('set-sbm-clock-format','Clock format',[['24','24-hour'],['12','12-hour (AM/PM)']],d.sbmClockFormat)}
+        ${toggle('stats','CPU and memory usage',d.sbmStatsEnabled)}
+        ${toggle('todos',"Today’s tasks",d.sbmTodosEnabled)}
+        ${toggle('ultra','Advanced animations',d.sbmUltraGraphics)}
+        ${toggle('creature','Cursor companion',d.sbmCreatureEnabled)}
+        <p>The companion follows your mouse in dark mode with advanced animations on.</p>
+        <label class="pref-field">Companion size<input type="range" id="size" min="1" max="10" value="${escape(d.sbmCreatureSize)}"></label>`,
+      values: f => ({
+        sbmStatsEnabled: f.stats.checked, sbmTodosEnabled: f.todos.checked,
+        sbmClockFormat: f['set-sbm-clock-format'].value, sbmUltraGraphics: f.ultra.checked,
+        sbmCreatureEnabled: f.creature.checked, sbmCreatureSize: +f.size.value,
+      }),
+    },
+  };
+
+  async function load(key, panel) {
+    const section = sections[key];
+    const area = panel.querySelector('.pref-content');
+    area.textContent = 'Loading…';
     try {
-      return !!(await api('/api/settings')).setupComplete;
-    } catch (e) {
-      // If Settings is unreachable, do not block the rest of the site.
-      return true;
+      const data = await request(section.endpoint);
+      if (!area.isConnected) return;
+      area.innerHTML = `<form>
+        ${section.fields(data)}
+        <div class="pref-actions">
+          <button type="submit" class="btn" id="${key === 'air' ? 'set-save-btn' : 'save-'+key}">Save changes</button>
+          <span role="status"></span>
+        </div>
+      </form>`;
+      const form = area.querySelector('form');
+      const status = form.querySelector('[role=status]');
+      const save = form.querySelector('button');
+      section.init?.(form);
+      form.addEventListener('input', () => { status.textContent = ''; });
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (save.disabled) return;
+        save.disabled = true;
+        const controls = [...form.elements].filter(control => !control.disabled);
+        controls.forEach(control => { control.disabled = true; });
+        status.textContent = 'Saving…';
+        try {
+          const values = section.values(form.elements);
+          const result = await request(section.endpoint, values);
+          if (!form.isConnected) return;
+          section.saved?.(result, form.elements);
+          status.textContent = 'Saved';
+          if (key === 'air' && !data.setupComplete) {
+            if (location.hash === '#/') location.reload();
+            else location.hash = '#/';
+          }
+        } catch (error) { status.textContent = error.message; }
+        finally {
+          controls.forEach(control => { control.disabled = false; });
+          save.disabled = false;
+        }
+      });
+    } catch (error) {
+      area.innerHTML = `<p role="alert">Could not load ${section.title}. ${escape(error.message)}</p>
+        <button class="btn secondary" type="button">Try again</button>`;
+      area.querySelector('button').onclick = () => load(key, panel);
     }
   }
 
-  // ---------------- v1.3.0: Appearance (theme) ----------------
-  function appearanceHtml(theme) {
-    return `
-      <div class="panel" style="margin-top:16px;">
-        <h2 style="margin-bottom:6px;">Appearance</h2>
-        <div class="hint" style="margin-bottom:10px;">Dark/light mode is toggled from the 🌙/☀ button in the header on every page. Manually toggling holds your choice for 24 hours before auto-switching resumes. This just controls what "night" and "day" mean for auto mode - fixed clock hours, not sunrise/sunset (no reliable location to base that on).</div>
-        <div class="form-row">
-          <label style="display:flex; flex-direction:column; gap:6px;">
-            <span>Dark mode starts at</span>
-            <input type="number" id="set-theme-start" min="0" max="23" value="${theme.startHour}" style="width:90px;" /> <span class="hint">(24h, e.g. 19 = 7pm)</span>
-          </label>
-          <label style="display:flex; flex-direction:column; gap:6px;">
-            <span>Dark mode ends at</span>
-            <input type="number" id="set-theme-end" min="0" max="23" value="${theme.endHour}" style="width:90px;" /> <span class="hint">(24h, e.g. 7 = 7am)</span>
-          </label>
-        </div>
-        <button class="btn" id="set-theme-save-btn" style="margin-top:10px;">Save appearance settings</button>
-        <span id="set-theme-status" class="hint" style="margin-left:10px;"></span>
-      </div>
-    `;
-  }
-
-  // ---------------- v1.3.5: Navigation (moved out of the topbar) --------
-  // The switch itself just flips window.DexNavMode (see app.js) - this
-  // panel doesn't own the state, it's a remote control for it. Reads its
-  // initial position straight from window.DexNavMode.get() so it always
-  // matches whatever's actually applied right now, including if it was
-  // set from a different tab/device (it's per-browser localStorage, so
-  // in practice that won't happen, but reading live instead of caching
-  // costs nothing here).
-  function navigationHtml() {
-    const mode = window.DexNavMode ? window.DexNavMode.get() : 'icon';
-    return `
-      <div class="panel" style="margin-top:16px;">
-        <h2 style="margin-bottom:6px;">Navigation</h2>
-        <div class="hint" style="margin-bottom:10px;">How the subsystem buttons in the header/menu are labeled - icons only, or full names. Applies everywhere (desktop header and mobile menu) and takes effect immediately.</div>
-        <label class="set-nav-mode-row" style="display:flex; align-items:center; gap:10px; padding:6px 0; cursor:pointer;">
-          <span class="toggle-switch">
-            <input type="checkbox" id="set-nav-mode-checkbox" ${mode === 'name' ? 'checked' : ''} />
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-          </span>
-          <span id="set-nav-mode-caption">${mode === 'name' ? 'Full names' : 'Icons only'}</span>
-        </label>
-      </div>
-    `;
-  }
-
-  // ---------------- v1.3.0: Standby Mode ----------------
-  function sbmHtml(sbm) {
-    return `
-      <div class="panel" style="margin-top:16px;">
-        <h2 style="margin-bottom:6px;">Standby Mode</h2>
-        <div class="hint" style="margin-bottom:10px;">Settings for the Standby Mode tab.</div>
-
-        <label style="display:flex; align-items:center; gap:8px; padding:6px 0;">
-          <input type="checkbox" id="set-sbm-stats" ${sbm.sbmStatsEnabled ? 'checked' : ''} />
-          <span>Show host RAM/CPU stats in Standby Mode</span>
-        </label>
-
-        <label style="display:flex; align-items:center; gap:8px; padding:6px 0;">
-          <input type="checkbox" id="set-sbm-todos" ${sbm.sbmTodosEnabled ? 'checked' : ''} />
-          <span>Show today's to-do list in Standby Mode</span>
-        </label>
-
-        <div class="form-row" style="margin-top:8px;">
-          <label style="display:flex; flex-direction:column; gap:6px;">
-            <span>Standby Mode's clock format</span>
-            <select id="set-sbm-clock-format">
-              <option value="24" ${sbm.sbmClockFormat === '24' ? 'selected' : ''}>24-hour</option>
-              <option value="12" ${sbm.sbmClockFormat === '12' ? 'selected' : ''}>12-hour (AM/PM)</option>
-            </select>
-          </label>
-        </div>
-        <div class="hint" style="margin:4px 0 10px;">Only affects Standby Mode's own big clock, not the rest of the site.</div>
-
-        <label style="display:flex; align-items:center; gap:8px; padding:6px 0;">
-          <input type="checkbox" id="set-sbm-ultra" ${sbm.sbmUltraGraphics ? 'checked' : ''} />
-          <span>Ultra animations / 3D effects (Standby Mode only, independent of dark/light mode)</span>
-        </label>
-
-        <label style="display:flex; align-items:center; gap:8px; padding:6px 0;">
-          <input type="checkbox" id="set-sbm-creature" ${sbm.sbmCreatureEnabled ? 'checked' : ''} />
-          <span>Follow-mouse creature (needs dark mode + ultra animations both on; desktop only)</span>
-        </label>
-        <div class="form-row" style="margin-top:4px;">
-          <label style="display:flex; flex-direction:column; gap:6px; flex:1; max-width:280px;">
-            <span>Creature size</span>
-            <input type="range" id="set-sbm-creature-size" min="1" max="10" step="1" value="${sbm.sbmCreatureSize}" />
-          </label>
-        </div>
-
-        <button class="btn" id="set-sbm-save-btn" style="margin-top:10px;">Save Standby Mode settings</button>
-        <span id="set-sbm-status" class="hint" style="margin-left:10px;"></span>
-      </div>
-    `;
-  }
-
-  function subsystemsHtml(data) {
-    const hidden = new Set(data.hiddenSubsystems || []);
-    const rows = (data.subsystems || []).map((s) => `
-      <label style="display:flex; align-items:center; gap:8px; padding:6px 0;">
-        <input type="checkbox" class="set-subsys-check" data-id="${escapeHtml(s.id)}" ${hidden.has(s.id) ? '' : 'checked'} />
-        <span>${escapeHtml(s.label)}</span>
-      </label>
-    `).join('');
-    const landingOptions = (data.subsystems || [])
-      .filter((s) => !hidden.has(s.id))
-      .map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === data.defaultLandingSubsystem ? 'selected' : ''}>${escapeHtml(s.label)}</option>`)
-      .join('');
-    return `
-      <div class="panel" style="margin-top:16px;">
-        <h2 style="margin-bottom:6px;">Subsystems</h2>
-        <div class="hint" style="margin-bottom:10px;">Untick anything you'd rather not see in the menu right now - you can turn it back on anytime. This is also available from the tray icon's Settings menu.</div>
-        <div id="set-subsys-list">${rows}</div>
-
-        <div class="form-row" style="margin-top:14px;">
-          <label style="display:flex; flex-direction:column; gap:6px; flex:1; min-width:220px;">
-            <span>Show this first when the site loads</span>
-            <select id="set-landing-select">${landingOptions}</select>
-          </label>
-        </div>
-        <div class="hint" style="margin:6px 0 14px;">Only subsystems that are ticked above can be picked here - if you hide the one currently selected, this list updates and something else takes its place.</div>
-
-        <button class="btn" id="set-subsys-save-btn">Save subsystem visibility</button>
-        <span id="set-subsys-status" class="hint" style="margin-left:10px;"></span>
-      </div>
-    `;
-  }
-
-  function formHtml(current, forced) {
-    return `
-      ${forced ? `
-        <div class="setup-required-banner">
-          <strong>One-time setup required.</strong>
-          Choose your AirDrop preferences to start using DEX Labs.
-          You can change these anytime later from here, or from the tray icon's Settings menu.
-        </div>
-      ` : ''}
-      <div class="panel">
-        <h2 style="margin-bottom:10px;">AirDrop settings</h2>
-        <div class="form-row" style="margin-bottom:14px;">
-          <label style="display:flex; flex-direction:column; gap:6px; flex:1; min-width:220px;">
-            <span>Maximum AirDrop usage (GB)</span>
-            <input type="text" inputmode="numeric" id="set-airdrop-max" value="${escapeHtml(String(current.airdropMaxUsageGB))}" placeholder="30" />
-          </label>
-        </div>
-        <div class="hint" style="margin:-6px 0 14px;">Combined total across everything currently sitting in AirDrop at once (not per-file) - the same rule as before, just now adjustable instead of a fixed 30GB.</div>
-
-        <div class="form-row" style="margin-bottom:14px;">
-          <label style="display:flex; flex-direction:column; gap:6px; flex:1; min-width:220px;">
-            <span>AirDrop save location (folder path on this PC)</span>
-            <input type="text" id="set-airdrop-location" value="${escapeHtml(current.airdropSaveLocation || '')}" placeholder="Leave blank to use the default folder" />
-          </label>
-        </div>
-        <div class="hint" style="margin:-6px 0 18px;">Leave blank to use DEX Labs' own <code>uploads-airdrop</code> folder. Otherwise enter an absolute path on the server.</div>
-
-        <div class="form-row" style="margin-bottom:8px;">
-          <label style="display:flex; flex-direction:column; gap:6px; flex:1; min-width:220px;">
-            <span>AirDrop page style</span>
-            <select id="set-airdrop-style">
-              <option value="classic" ${current.airdropStyle === 'classic' ? 'selected' : ''}>Classic (current layout)</option>
-              <option value="apple" ${current.airdropStyle === 'apple' ? 'selected' : ''}>Apple AirDrop style (MacBook-like)</option>
-            </select>
-          </label>
-        </div>
-        <div class="hint" style="margin:0 0 12px;">Same files and clips either way - this only changes how the AirDrop page looks. Switch back anytime without losing anything.</div>
-
-        <label style="display:flex; align-items:center; gap:8px; padding:6px 0;">
-          <input type="checkbox" id="set-airdrop-autocopy" ${current.airdropAutoCopy !== false ? 'checked' : ''} />
-          <span>Auto-copy the newest pasted text to this PC's clipboard</span>
-        </label>
-        <div class="hint" style="margin:0 0 12px;">When someone pastes a text clip on a phone, it's copied straight onto the PC running DEX Labs - paste it anywhere on the PC immediately.</div>
-
-        <button class="btn" id="set-save-btn">Save settings</button>
-        <span id="set-save-status" class="hint" style="margin-left:10px;"></span>
-      </div>
-    `;
-  }
-
-  async function render() {
-    const crumbs = document.getElementById('crumbs');
-    crumbs.innerHTML = '<span>Settings</span>';
+  function render(firstRun = false) {
+    document.getElementById('crumbs').textContent = 'Settings';
     const view = document.getElementById('view');
-    view.innerHTML = `
-      <h1 class="page-title">Settings</h1>
-      <div id="settings-panel"><div class="empty-state">Loading…</div></div>
-    `;
-
-    let current;
-    let subsysData;
-    let theme;
-    let sbmSettings;
-    try {
-      [current, subsysData, theme, sbmSettings] = await Promise.all([
-        api('/api/settings'),
-        api('/api/settings/subsystems'),
-        api('/api/settings/theme'),
-        api('/api/settings/sbm'),
-      ]);
-    } catch (e) {
-      document.getElementById('settings-panel').innerHTML = `<div class="empty-state">Could not load settings: ${escapeHtml(e.message)}</div>`;
-      return;
-    }
-
-    const forced = !current.setupComplete;
-    const panel = document.getElementById('settings-panel');
-    if (!panel) return;
-    panel.innerHTML = formHtml(current, forced) + subsystemsHtml(subsysData) + appearanceHtml(theme) + navigationHtml() + sbmHtml(sbmSettings);
-    const navModeCheckbox = document.getElementById('set-nav-mode-checkbox');
-    const navModeCaption = document.getElementById('set-nav-mode-caption');
-    if (navModeCheckbox) {
-      navModeCheckbox.addEventListener('change', () => {
-        const mode = navModeCheckbox.checked ? 'name' : 'icon';
-        if (window.DexNavMode) window.DexNavMode.set(mode);
-        if (navModeCaption) navModeCaption.textContent = mode === 'name' ? 'Full names' : 'Icons only';
+    const keys = Object.keys(sections);
+    view.innerHTML = `<h1 class="page-title">Site settings</h1>
+      <div id="settings-panel">
+        <nav aria-label="Settings sections">${keys.map(key => `
+          <button type="button" data-section="${key}" aria-controls="pref-${key}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="${sections[key].icon}"/></svg>
+            ${sections[key].title}
+          </button>`).join('')}
+        </nav>
+        ${keys.map(key => `<section class="panel" id="pref-${key}" hidden>
+          <h2>${sections[key].title}</h2><div class="pref-content"></div>
+        </section>`).join('')}
+      </div>`;
+    const buttons = view.querySelectorAll('[data-section]');
+    function show(key) {
+      buttons.forEach(button => {
+        const selected = button.dataset.section === key;
+        button.setAttribute('aria-pressed', String(selected));
+        const panel = view.querySelector('#'+button.getAttribute('aria-controls'));
+        panel.hidden = !selected;
+        if (selected && !panel.dataset.loaded) {
+          panel.dataset.loaded = 'true';
+          load(key, panel);
+        }
       });
     }
-
-    document.getElementById('set-theme-save-btn').addEventListener('click', async () => {
-      const statusEl = document.getElementById('set-theme-status');
-      const startHour = Number(document.getElementById('set-theme-start').value);
-      const endHour = Number(document.getElementById('set-theme-end').value);
-      try {
-        statusEl.textContent = 'Saving…';
-        await api('/api/settings/theme', { method: 'PUT', body: { darkStartHour: startHour, darkEndHour: endHour } });
-        showToast('Appearance settings saved');
-        statusEl.textContent = '';
-      } catch (e) {
-        statusEl.textContent = e.message;
-      }
-    });
-
-    document.getElementById('set-sbm-save-btn').addEventListener('click', async () => {
-      const statusEl = document.getElementById('set-sbm-status');
-      try {
-        statusEl.textContent = 'Saving…';
-        await api('/api/settings/sbm', {
-          method: 'PUT',
-          body: {
-            sbmStatsEnabled: document.getElementById('set-sbm-stats').checked,
-            sbmTodosEnabled: document.getElementById('set-sbm-todos').checked,
-            sbmClockFormat: document.getElementById('set-sbm-clock-format').value,
-            sbmUltraGraphics: document.getElementById('set-sbm-ultra').checked,
-            sbmCreatureEnabled: document.getElementById('set-sbm-creature').checked,
-            sbmCreatureSize: Number(document.getElementById('set-sbm-creature-size').value),
-          },
-        });
-        showToast('Standby Mode settings saved');
-        statusEl.textContent = '';
-      } catch (e) {
-        statusEl.textContent = e.message;
-      }
-    });
-
-    // Keep the "show this first" dropdown's options in sync with which
-    // checkboxes are currently ticked, live, before the user even hits
-    // Save - so they never end up picking something they're about to hide.
-    function refreshLandingOptions() {
-      const select = document.getElementById('set-landing-select');
-      const prevValue = select.value;
-      const checkedIds = Array.from(document.querySelectorAll('.set-subsys-check'))
-        .filter((cb) => cb.checked)
-        .map((cb) => cb.dataset.id);
-      select.innerHTML = (subsysData.subsystems || [])
-        .filter((s) => checkedIds.includes(s.id))
-        .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`)
-        .join('');
-      if (checkedIds.includes(prevValue)) select.value = prevValue;
-    }
-    document.querySelectorAll('.set-subsys-check').forEach((cb) => {
-      cb.addEventListener('change', refreshLandingOptions);
-    });
-
-    document.getElementById('set-subsys-save-btn').addEventListener('click', async () => {
-      const statusEl = document.getElementById('set-subsys-status');
-      const hiddenSubsystems = Array.from(document.querySelectorAll('.set-subsys-check'))
-        .filter((cb) => !cb.checked)
-        .map((cb) => cb.dataset.id);
-      const defaultLandingSubsystem = document.getElementById('set-landing-select').value;
-
-      if (hiddenSubsystems.length >= (subsysData.subsystems || []).length) {
-        statusEl.textContent = 'At least one subsystem has to stay visible.';
-        return;
-      }
-
-      try {
-        statusEl.textContent = 'Saving…';
-        await api('/api/settings/subsystems', {
-          method: 'PUT',
-          body: { hiddenSubsystems, defaultLandingSubsystem },
-        });
-        showToast('Subsystem visibility saved');
-        statusEl.textContent = '';
-        // The nav in app.js rebuilds itself on every route() call, so
-        // simply re-rendering here is enough for everything to reflect
-        // the new visibility/landing choice immediately.
-        render();
-      } catch (e) {
-        statusEl.textContent = e.message;
-      }
-    });
-
-    document.getElementById('set-save-btn').addEventListener('click', async () => {
-      const maxInput = document.getElementById('set-airdrop-max').value.trim();
-      const saveLocation = document.getElementById('set-airdrop-location').value.trim();
-      const maxGb = Number(maxInput);
-      const statusEl = document.getElementById('set-save-status');
-
-      if (!maxInput || !Number.isFinite(maxGb) || maxGb <= 0) {
-        statusEl.textContent = 'Enter a valid number of GB.';
-        return;
-      }
-
-      try {
-        statusEl.textContent = 'Saving…';
-        await api('/api/settings', {
-          method: 'PUT',
-          body: {
-            airdropMaxUsageGB: maxGb,
-            airdropSaveLocation: saveLocation,
-            airdropStyle: document.getElementById('set-airdrop-style').value,
-            airdropAutoCopy: document.getElementById('set-airdrop-autocopy').checked,
-          },
-        });
-        showToast('Settings saved');
-        if (forced) { window.location.hash = '#/'; } else { render(); }
-      } catch (e) {
-        statusEl.textContent = e.message;
-      }
-    });
+    buttons.forEach(button => { button.onclick = () => show(button.dataset.section); });
+    show(firstRun ? 'air' : 'theme');
   }
-
   window.Settings = { render, isSetupComplete };
 })();

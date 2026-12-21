@@ -63,11 +63,17 @@
   async function loadAndRenderNav() {
     let registry;
     try {
-      const res = await fetch('/api/settings/subsystems');
+      const res = await fetch('/api/settings/subsystems', { cache: 'no-store', signal: AbortSignal.timeout?.(8000) });
+      if (!res.ok) throw new Error('Navigation unavailable');
       registry = await res.json();
+      if (!Array.isArray(registry?.subsystems)) throw new Error('Invalid navigation');
     } catch (e) {
-      registry = { subsystems: [], hiddenSubsystems: [], defaultLandingSubsystem: 'lessons' };
+      registry = lastRegistry || { subsystems: [], hiddenSubsystems: [], defaultLandingSubsystem: 'lessons' };
     }
+    return renderNav(registry);
+  }
+
+  function renderNav(registry) {
     lastRegistry = registry;
     const hidden = new Set(registry.hiddenSubsystems || []);
     navLinksEl.innerHTML = '';
@@ -108,6 +114,7 @@
     document.body.classList.toggle('nav-mode-name', mode === 'name');
   }
   window.DexNavMode = {
+    refresh: registry => { renderNav(registry); window.setSubsystem('settings'); },
     get: () => (localStorage.getItem(NAV_MODE_KEY) === 'name' ? 'name' : 'icon'),
     set: (mode) => {
       localStorage.setItem(NAV_MODE_KEY, mode === 'name' ? 'name' : 'icon');
@@ -297,6 +304,7 @@
     const checkbox = document.getElementById('theme-toggle-checkbox');
     if (checkbox) checkbox.checked = effective === 'dark';
   }
+  window.DexTheme.apply = applyTheme;
   window.DexTheme.getEffective = () => currentThemeEffective;
 
   async function refreshTheme() {
@@ -542,22 +550,32 @@
   let navigation = 0;
   async function route() {
     const current = ++navigation;
+    const parts = parseHash();
+    const settings = parts[0] === 'settings';
+    // The site settings page can render even if the menu request is still pending.
+    if (settings) {
+      if (!lastRegistry) loadAndRenderNav();
+      if (activeSubsystemId && activeSubsystemId !== 'settings') stopSubsystemPolling(activeSubsystemId);
+      activeSubsystemId = 'settings';
+      window.setSubsystem('settings');
+      updateChips();
+      return window.Settings.render();
+    }
     const registry = await loadAndRenderNav();
     if (current !== navigation) return;
     const hidden = new Set(registry.hiddenSubsystems || []);
-    const parts = parseHash();
     try {
       // v1.0.5: forced first-run setup. Until the user has saved their
       // AirDrop settings once (setupComplete in data/config.json), every
       // navigation gets bounced to Settings - same idea as an app that
       // won't let you past onboarding. Settings itself is always exempt
       // (otherwise nobody could ever reach the form that unblocks them).
-      if (parts[0] !== 'settings' && window.Settings) {
+      if (window.Settings) {
         const ready = await window.Settings.isSetupComplete();
         if (current !== navigation) return;
         if (!ready) {
           window.setSubsystem('settings');
-          return window.Settings.render();
+          return window.Settings.render(true);
         }
       }
 
@@ -622,7 +640,7 @@
       }
 
       if (parts.length === 0) return dispatch(landingId());
-      if (parts[0] === 'settings') return dispatch('settings');
+
 
       // v1.0.5: enforce hiding. A hidden subsystem is blocked from direct
       // hash navigation too, not just removed from the nav - bounce home
