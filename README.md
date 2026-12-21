@@ -84,7 +84,7 @@ Before upgrading, wait for active sessions and uploads to finish. Stop both serv
 
 The 1.7 release removes CCTV, YouTube Downloader, Daily Schedule and recurring disk and Google Drive backups. The app leaves their previous records and downloaded files in place. Protect old configuration files because they may contain credentials. Existing Drive copies remain on Drive. Revoke the old Drive authorization in your Google account if it is no longer needed. Version 1.9.2 removes cloud sync.
 
-Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_14_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
+Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_14_1.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
 
 ## Troubleshooting
 

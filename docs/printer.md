@@ -22,9 +22,16 @@ The private printer directory under data/private holds the queue, presets, calib
 
 ## Layout and calibration
 
-The Gutenprint filter reports left and right margins of 10 points, top 9 and bottom 15. A 4 mm side and 6 mm end inset accommodates rounding and either feed orientation. The gray dashed overlay is a guide. Fit preserves aspect ratio. Fill and white-edge trimming require confirmation. A four-up novel places four proportional logical pages on one A4 side. Booklet uses landscape two-up, short edge and padding to a multiple of four. Fold the printed sheets together.
+The Gutenprint filter reports left and right margins of 10 points, top 9 and bottom 15. A 4 mm side and 6 mm end inset accommodates rounding and either feed orientation. The gray dashed overlay is a guide. Fit preserves aspect ratio. Fill and white-edge trimming require confirmation. Light Novel defaults to a folded booklet. Keep the source pages in reading order with All selected. DEX uses landscape A4, two pages on each side, short-edge manual duplex and blank pages at the end as needed. The binding allowance goes at the center fold. For eight pages, sheet 1 reads 8 | 1 on the front and 2 | 7 on the back. Sheet 2 reads 6 | 3 and 4 | 5. All fronts print first. Reload once and confirm the backs. Nest sheet 2 inside sheet 1 with page 1 on the cover, fold down the middle and staple. For thick books, use separate page ranges in multiples of four. To print four pages on a single side, use Custom, choose four pages per side and turn duplex off.
 
-Use the numbered two-sheet calibration before manual duplex. Follow the marked face and top-edge instructions on screen. Observe which back lands on sheet 1 and whether it is upside down. Save the observations, rebuild the preview and repeat the same reload method on every job. Never guess if the stack or feeding changed. Recalibrate first. Costs use paper per sheet plus mean sampled darkness times sides times ink price for a fully covered side. Duration uses your seconds per side and excludes manual loading.
+### First-time duplex setup
+
+1. Finish any photo job and switch to two plain A4 sheets. Choose Set up two-sided printing, preview the test and print the two fronts.
+2. Wait until the ink dries. Keep both sheets together. The edge nearest you on the output tray goes at the top of the rear tray. Load upright, blank faces up. If you already started a v1.14.0 test, follow the original printed TOP reference and repeat that same movement on future jobs.
+3. Choose Confirm backs once. Hold FRONT 1 upright and turn it like a book. Select the letter on its back and whether the text is upright or upside down. If ink landed on an already printed face, repeat the test.
+4. Save calibration and rebuild the preview. Repeat the calibrated reload movement for every job. Recalibrate if the feeding or stacking method changes.
+
+Costs use paper per sheet plus mean sampled darkness times sides times ink price for a fully covered side. Duration uses your seconds per side and excludes manual loading.
 
 ## Offline tests
 

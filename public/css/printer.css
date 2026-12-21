@@ -231,3 +231,63 @@
 .pr #device.unavailable b {
   color: var(--pen);
 }
+.pr .ln-guide {
+  margin: 12px 0;
+  background: var(--wash);
+  border-radius: 12px;
+  padding: 12px;
+}
+.pr .ln-example {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 10px;
+  margin: 10px 0;
+  text-align: center;
+}
+.pr .ln-example b {
+  display: block;
+  white-space: pre;
+  background: white;
+  color: #151e2f;
+  padding: 12px 18px;
+  box-shadow: 0 2px 6px #0002;
+  font-size: 1.1rem;
+}
+.pr .ln-example img {
+  width: 44%;
+  max-width: 200px;
+  box-shadow: 0 1px 6px #0003;
+}
+.pr .ln-plan {
+  max-height: 170px;
+  overflow: auto;
+}
+.pr .ln-plan table {
+  width: 100%;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+.pr .ln-plan td,
+.pr .ln-plan th {
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.pr #calibration {
+  scroll-margin-top: 72px;
+}
+.pr #calibration select {
+  display: block;
+  max-width: 340px;
+  margin: 5px 0 12px;
+}
+.pr #cal-step:not(:empty) {
+  padding: 14px;
+  background: var(--wash);
+  font-weight: bold;
+}
+.pr #setup-link button {
+  font-weight: bold;
+  color: var(--pl-green);
+}

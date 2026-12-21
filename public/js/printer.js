@@ -6,7 +6,18 @@
       'Gray · 600 DPI',
       { quality: 'Maximum', color: 'Gray', dpi: 600, image: 'LineArt' },
     ],
-    'Light Novel': ['4 pages · 2 × 2', { color: 'Gray', n: 4, image: 'Text' }],
+    'Light Novel': [
+      'Fold & staple · 2 + 2',
+      {
+        color: 'Gray',
+        image: 'Text',
+        booklet: true,
+        n: 2,
+        landscape: true,
+        duplex: 'Short',
+        gap: 6,
+      },
+    ],
     'Color Picture': [
       'Photo · high',
       { quality: 'High', image: 'Photo', dpi: 600 },
@@ -111,10 +122,27 @@
       busy = false,
       dirty = false,
       selected = 'Normal PDF',
-      drag;
+      repeatTest = false,
+      drag,
+      testPreview,
+      completedTest;
     const button = (id, text, cls = '') =>
       `<button type="button" class="${cls}" data-act="${id}">${text}</button>`;
-    const diagram = `<svg viewBox="0 0 310 96" width="100%" style="max-width:360px;display:block;margin:auto" role="img" aria-label="Keep the marked top edges together and feed the blank side as calibrated"><g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M38 22h44v60H38z M32 30v58h44 M226 22h44v60h-44z M220 30v58h44 M46 47h28m-28 8h28m-28 8h20 M108 52q44-36 92 0l-16 1m16-1-6-15"/></g><g font-size="11" fill="currentColor" text-anchor="middle"><text x="60" y="15">TOP ↑</text><text x="248" y="15">TOP ↑</text><text x="60" y="37">Front</text><text x="248" y="56">Blank</text><text x="154" y="70">Keep stack</text></g></svg>`;
+    const diagram = `<svg viewBox="0 0 310 96" width="100%" style="max-width:360px;display:block;margin:auto" role="img" aria-label="Keep the stack together with blank faces up"><g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M38 22h44v60H38z M32 30v58h44 M226 22h44v60h-44z M220 30v58h44 M46 47h28m-28 8h28m-28 8h20 M108 52q44-36 92 0l-16 1m16-1-6-15"/></g><g font-size="11" fill="currentColor" text-anchor="middle"><text x="60" y="15">TOP ↑</text><text x="248" y="15">TOP ↑</text><text x="60" y="37">Front</text><text x="248" y="56">Blank</text><text x="154" y="70">Keep stack</text></g></svg>`;
+    function reloadInstructions(job) {
+      const edge = job?.calibration ? job.reloadEdge : data.settings.reloadEdge;
+      const how =
+        edge === 'near'
+          ? 'Before lifting the stack, find the short edge closest to you. Put that edge at the top of the rear tray, away from the feed slot.'
+          : job?.calibration
+            ? 'Put the edge labelled TOP at the top of the rear tray. Remember which edge of the output stack you used.'
+            : 'Put the same short edge at the top of the rear tray as in your calibration. If unsure, recalibrate before printing the fronts.';
+      return (
+        'Wait for all fronts and let the ink dry. Keep the sheets together. ' +
+        how +
+        ' Load the stack upright with blank faces up. Tap Confirm backs once.'
+      );
+    }
     const field = (k) => {
       const a = data.choices[k],
         title = labels[k] || k[0].toUpperCase() + k.slice(1);
@@ -131,6 +159,10 @@
  <div id="sources"></div>
  <form id="prefs"><div class="fields">${['n', 'copies', 'color', 'quality'].map(field).join('')}</div>
  <small id="resolution"></small>
+ <div id="booklet-help" class="ln-guide" hidden><strong>Fold &amp; staple</strong>
+ <div class="ln-example"><span>Front<br><b>8 │ 1</b></span><span>Back<br><b>2 │ 7</b></span></div>
+ <small>Outer sheet of an 8-page book. DEX pairs the pages, prints all fronts, then waits for you to reload. Fold the nested sheets in half and staple the crease. Use all pages.</small>
+ <div id="setup-link"></div></div>
  <details><summary>Pages &amp; order</summary><label>Source numbers or ranges<input name="range" placeholder="All, or 1-4,8,6"></label>
  <select aria-label="Parity" name="parity"><option>All</option><option>Odd</option><option>Even</option></select>
  <label class="check"><input name="reverse" type="checkbox">Reverse</label>
@@ -146,13 +178,21 @@
  <div id="stage"></div><div id="nav"></div><div id="thumbs"></div><div id="estimate"></div>
  </div></div>
  <div class="pr-msg" role="status"></div>
- <div class="pl-panel"><h2>Print queue &amp; history</h2><div id="jobs"></div></div>
- <div class="pl-panel"><details><summary>Duplex calibration</summary>
- <p>1. Mark the upper edge of two blank A4 sheets on the side facing you. Load marks up at the rear tray. Review and print the test fronts.</p>
- ${diagram}<p>2. Check which face received ink. Load the blank faces toward that same side, with the printed TOP at the upper edge. Keep the stack together. Confirm the second pass in the queue.</p>
- <p>3. Turn sheet 1 like a book. Record the back and its orientation. Repeat this loading method every time.</p>
- ${button('test', 'Prepare numbered test')}<label>Behind front 1<select id="stack"><option value="">Choose…</option><option>A</option><option>B</option></select></label>
- <label>Back orientation<select id="invert"><option value="">Choose…</option><option>Upright</option><option>Inverted</option></select></label>${button('learn', 'Save calibration')}</details>
+ <div class="pl-panel" id="queue-panel"><h2>Print queue &amp; history</h2><div id="jobs"></div></div>
+ <div class="pl-panel"><details id="calibration"><summary>Duplex calibration · two plain A4 sheets</summary>
+ <p>One test teaches DEX which sheet feeds first and which way the back faces. Finish any photo job and remove photo paper before starting.</p>
+ <div id="cal-step" aria-live="polite"></div>
+ <div id="cal-start">
+ <h3>1 · Load two sheets</h3>
+ <p>Load two blank A4 sheets upright in the rear tray, short edge first. Preview them and tap Print two test fronts.</p>
+ ${button('test', 'Preview two test sheets')}
+ <div id="cal-proof"></div></div>
+ <div id="cal-reload" hidden><h3>2 · Reload the stack</h3>${diagram}<p id="reload-how"></p><div id="cal-confirm"></div></div>
+ <div id="cal-read" hidden><h3>3 · Check sheet 1</h3><p>Hold FRONT 1 upright. Turn it left to right like a book, keeping the top edge up. Look at the letter and the direction of the text.</p>
+ <label>What is behind FRONT 1?<select id="stack"><option value="">Choose…</option><option>A</option><option>B</option></select></label>
+ <label>How does the letter look?<select id="invert"><option value="">Choose…</option><option>Upright</option><option value="Inverted">Upside down</option></select></label>
+ ${button('learn', 'Save calibration', 'pl-primary')}${button('again', 'Repeat test')}</div>
+ <p>If both labels are on the same face, reload fresh paper and repeat the test. Do not guess the answers.</p></details>
  <details><summary>Costs, retention &amp; maintenance</summary><div class="fields">${['hours', 'paper', 'ink', 'seconds'].map(field).join('')}</div>
  ${button('costs', 'Save estimates and retention')}
  <p id="maintenance"></p><small>Inspect ink tanks visually. Check paper and nozzle condition if prints show streaks. No live ink reading available.</small></details></div>`;
@@ -173,6 +213,29 @@
         }),
       );
     }
+    function syncBooklet() {
+      const on = control('booklet').checked;
+      $('#booklet-help').hidden = !on;
+      for (const k of [
+        'n',
+        'landscape',
+        'duplex',
+        'collate',
+        'parity',
+        'reverse',
+      ])
+        control(k).disabled = on;
+      if (!on) return;
+      control('n').value = '2';
+      control('landscape').checked = true;
+      control('duplex').value = 'Short';
+      control('collate').checked = true;
+      if (control('parity').value !== 'All' || control('reverse').checked) {
+        control('parity').value = 'All';
+        control('reverse').checked = false;
+        dirty = true;
+      }
+    }
     function choose(name, values) {
       selected = name;
       for (const [k, a] of Object.entries(data.choices)) {
@@ -183,6 +246,7 @@
         if (c.type === 'checkbox') c.checked = v;
         else c.value = v;
       }
+      syncBooklet();
       invalidate();
       saved();
     }
@@ -274,6 +338,18 @@
     function image(id, i, dpi) {
       return base + '/document/' + id + '/' + i + '/' + dpi;
     }
+    function sheetPlan(p) {
+      if (!p.options.booklet) return '';
+      const pair = (i) => {
+        const nums = [...p.sides[i]];
+        if (p.options.rtl) nums.reverse();
+        return nums.map((n) => n ?? 'Blank').join(' │ ');
+      };
+      const row = (i) =>
+        `<tr><th>${i + 1}</th><td>${pair(i * 2)}</td><td>${pair(i * 2 + 1)}</td></tr>`;
+      return `<div class="ln-guide"><b>Sheet ${Math.floor(index / 2) + 1} · ${index % 2 ? 'Back' : 'Front'}</b><div class="ln-plan"><table><thead><tr><th>Sheet</th><th>Front</th><th>Back</th></tr></thead><tbody>${Array.from({ length: p.sheets }, (_, i) => row(i)).join('')}</tbody></table></div>
+      <small>Reading order after folding. ${p.verified ? 'All fronts first. After reloading, backs print in ' + (p.stack ? 'reverse' : 'the same') + ' sheet order.' : 'Calibration sets the order and rotation of the backs.'} ${p.sides.some((side) => side.includes(null)) ? 'Blank slots complete the last group of four.' : ''}</small></div>`;
+    }
     function draw() {
       const p = preview;
       $('#stage').innerHTML =
@@ -318,14 +394,52 @@
       $('#thumbs').scrollLeft = Math.max(0, index * 75 - 100);
       const { paper, ink, seconds } = data.settings;
       $('#estimate').innerHTML =
-        `<small>${esc(p.name)} · ${o.media} · ${o.quality} · ${o.color} · ${o.duplex} duplex</small><br><b>${p.sheets} A4 sheets · ${p.count} sides · ${o.copies} copies</b>
+        `${sheetPlan(p)}<small>${esc(p.name)} · ${o.media} · ${o.quality} · ${o.color} · ${o.duplex} duplex</small><br><b>${p.sheets} A4 sheets · ${p.count} sides · ${o.copies} copies</b>
  <p>${p.selected} of ${p.original} pages · ~${p.colors} color / ${p.count - p.colors} mono or blank · ${Math.max(0, p.selected * o.copies - p.sheets)} sheets saved</p>
  <small>Estimated coverage ${p.coverage ?? '—'}% · ${paper && ink && p.coverage != null ? '~LKR ' + Math.ceil(paper * p.sheets + (ink * p.count * p.coverage) / 100) : 'Set paper and ink costs'} · ${seconds ? '~' + Math.ceil((seconds * p.count) / 60) + ' min' : 'Set seconds per side'}<br>Dashed line shows safe area. Coverage uses sampled darkness, not ink telemetry.</small>
  ${p.scale < 65 ? '<p>Small text may be hard to read. Zoom in to check.</p>' : ''}
- ${duplex && !p.verified && !p.calibration ? '<p>Complete duplex calibration before printing.</p>' : ''}
- <div class="pl-line"><a download href="${base}/document/${p.id}/pdf">Download A4 PDF</a>${before || (duplex && !p.verified && !p.calibration) ? '' : button('print', 'Print now', 'pl-primary')}</div>`;
+ ${duplex && !p.verified && !p.calibration ? button('setup', 'Set up two-sided printing', 'pl-primary') : ''}
+ <div class="pl-line"><a download href="${base}/document/${p.id}/pdf">Download A4 PDF</a>${before || (duplex && !p.verified && !p.calibration) ? '' : button('print', duplex ? 'Print fronts' : 'Print now', 'pl-primary')}</div>`;
+    }
+    function calibration() {
+      const jobs = data.jobs.filter((j) => j.calibration);
+      const active = jobs.find(
+        (j) =>
+          !['failed', 'cancelled', 'uncertain', 'spooled'].includes(j.state),
+      );
+      const last = jobs
+        .filter((j) => j.state === 'spooled')
+        .sort((a, b) => b.created - a.created)[0];
+      completedTest =
+        last?.id !== data.settings.calibrationJob &&
+        (data.settings.calibrationJob ||
+          !data.settings.verified ||
+          last?.reloadEdge)
+          ? last?.id
+          : null;
+      $('#reload-how').textContent = reloadInstructions(active);
+      $('#cal-start').hidden = !!active || (!!completedTest && !repeatTest);
+      $('#cal-reload').hidden = active?.state !== 'reload';
+      $('#cal-confirm').innerHTML =
+        active?.state === 'reload'
+          ? button('back:' + active.id, 'Confirm backs', 'pl-primary')
+          : '';
+      $('#cal-read').hidden = !!active || !completedTest || repeatTest;
+      $('#cal-step').textContent = active
+        ? active.state === 'reload'
+          ? 'Fronts sent. Check both sheets before reloading.'
+          : 'Test ' + active.pass + ' · ' + active.state + ' · waiting for CUPS'
+        : completedTest
+          ? 'Test sent. Check both sheets and complete step 3.'
+          : data.settings.verified
+            ? 'Calibration saved. Use the same reload method for each booklet.'
+            : '';
+      $('#setup-link').innerHTML = data.settings.verified
+        ? '<small>✓ Duplex calibrated</small>'
+        : button('setup', 'Set up two-sided printing', 'pl-primary');
     }
     function dashboard() {
+      calibration();
       const { device, jobs } = data;
       $('#device').classList.toggle(
         'unavailable',
@@ -357,9 +471,9 @@
               }[j.state] || [];
             return `<article><b>${esc(j.name)} · ${j.state === 'spooled' ? 'CUPS completed · check output' : j.state}</b> ${j.pass}
  <small>${new Date(j.created).toLocaleString()} · CUPS ${j.ids.join(', ') || '—'} ${esc(j.error || '')}</small>
- ${j.state === 'reload' ? '<div class="reload">' + diagram + 'Reload blank faces as calibrated. Keep stack order. Confirm only after all fronts have exited.</div>' : ''}
+ ${j.state === 'reload' ? '<div class="reload">' + diagram + reloadInstructions(j) + '</div>' : ''}
  ${j.state === 'uncertain' ? '<p>Check CUPS and paper before reprinting. Submission may have succeeded.</p>' : ''}
- ${j.retained ? button('review:' + j.doc, j.state === 'failed' ? 'Review & retry' : 'Review PDF') : ''}
+ ${j.retained && !j.calibration ? button('review:' + j.doc, j.state === 'failed' ? 'Review & retry' : 'Review PDF') : ''}
  ${actions.map((a) => button(a + ':' + j.id, a === 'back' ? 'Confirm backs' : a)).join('')}</article>`;
           })
           .join('') || '<small>No recent print jobs</small>';
@@ -440,6 +554,7 @@
     });
     form.onsubmit = (e) => e.preventDefault();
     form.oninput = (e) => {
+      syncBooklet();
       invalidate();
       if (['range', 'reverse', 'parity'].includes(e.target.name)) dirty = true;
     };
@@ -520,11 +635,47 @@
           before = false;
           draw();
           $('.proof').scrollIntoView({ block: 'nearest' });
-        } else if (a === 'test' || a === 'review') {
-          preview =
-            a === 'test'
-              ? await api('/calibration', {})
-              : await api('/document/' + id);
+        } else if (a === 'setup') {
+          $('.proof').classList.remove('expanded');
+          $('#calibration').open = true;
+          $('#calibration').scrollIntoView({ block: 'center' });
+        } else if (a === 'again') {
+          repeatTest = true;
+          $('#cal-start').hidden = false;
+          $('#cal-start').scrollIntoView({ block: 'center' });
+        } else if (a === 'test') {
+          testPreview = await api('/calibration', {});
+          $('#cal-proof').innerHTML =
+            `<div class="ln-example">${[0, 2].map((i) => `<img src="${image(testPreview.id, i, 90)}" alt="Front ${i / 2 + 1}">`).join('')}</div>
+          <p>These two fronts will print first. Backs A and B wait for your confirmation.</p>${button('testprint', 'Print two test fronts', 'pl-primary')}`;
+          $('#cal-proof').scrollIntoView({ block: 'center' });
+        } else if (a === 'testprint') {
+          if (
+            !testPreview ||
+            ![...$('#cal-proof').querySelectorAll('img')].every(
+              (img) => img.naturalWidth,
+            )
+          )
+            throw Error('Wait for both test previews to load.');
+          if (
+            !confirm(
+              'Use two plain A4 sheets for calibration? The printer will print only the test fronts now.',
+            )
+          )
+            return;
+          await api('/print', {
+            id: testPreview.id,
+            key: testPreview.key,
+            confirm: true,
+          });
+          repeatTest = false;
+          testPreview = null;
+          $('#cal-proof').replaceChildren();
+          $('#stack').value = '';
+          $('#invert').value = '';
+          await refresh();
+        } else if (a === 'review') {
+          preview = await api('/document/' + id);
           index = 0;
           before = false;
           draw();
@@ -534,9 +685,13 @@
             throw Error('Review final A4 output first');
           if (
             !confirm(
-              'Send ' +
-                preview.sheets +
-                ' A4 sheets to the physical Canon? Check media, tray and preview. Offline jobs wait for reconnection.',
+              preview.options.duplex !== 'Off'
+                ? 'Print fronts on ' +
+                    preview.sheets +
+                    ' A4 sheets? DEX will pause so you can reload the stack before printing backs.'
+                : 'Send ' +
+                    preview.sheets +
+                    ' A4 sheets to the physical Canon? Check media, tray and preview. Offline jobs wait for reconnection.',
             )
           )
             return;
@@ -546,7 +701,9 @@
             confirm: true,
           });
           invalidate();
+          $('.proof').classList.remove('expanded');
           await refresh();
+          $('#queue-panel').scrollIntoView({ block: 'center' });
         } else if (a === 'expand') $('.proof').classList.toggle('expanded');
         else if (
           ['prev', 'next', 'goto', 'plus', 'minus', 'before'].includes(a) &&
@@ -577,6 +734,7 @@
             a === 'learn'
               ? {
                   calibrate: true,
+                  job: completedTest,
                   stack: $('#stack').value === 'B',
                   invert: $('#invert').value === 'Inverted',
                 }
@@ -588,8 +746,13 @@
                 ),
           );
           await refresh();
-          if (a === 'learn') invalidate();
-          else draw();
+          if (a === 'learn') {
+            invalidate();
+            $('#calibration').open = false;
+            $('[data-act="layout"]').scrollIntoView({ block: 'center' });
+            $('#setup-link').textContent =
+              '✓ Saved. Build a fresh preview to print your booklet.';
+          } else draw();
         } else if (id) {
           if (
             a === 'back' &&
@@ -612,7 +775,7 @@
         refresh().catch(() => {
           $('#device').textContent = 'Connection lost';
         });
-    }, 10000);
+    }, 4000);
     if (incoming) {
       const id = incoming;
       incoming = null;

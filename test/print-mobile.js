@@ -15,6 +15,17 @@ for (const name of [
   'package.json',
 ])
   fs.cpSync(path.join(root, name), path.join(app, name), { recursive: true });
+// Remove the bridge from the disposable installation before mounting routes.
+fs.unlinkSync(path.join(app, 'lib/printer/cups.py'));
+const sent = [];
+require(path.join(app, 'lib/printer/worker.js')).bridge = async (t) => {
+  if (t.op === 'status') return { state: 'Ready', driver: 'Virtual printer' };
+  if (t.op === 'send') {
+    sent.push(path.basename(t.file));
+    return { id: sent.length, uuid: 'stub-' + sent.length };
+  }
+  return { state: 'spooled' };
+};
 const server = require(path.join(app, 'server.js')).listen(
   0,
   '127.0.0.1',
@@ -77,6 +88,32 @@ const server = require(path.join(app, 'server.js')).listen(
           path: process.env.KEEP_PRINT_SAMPLE + '/mobile.png',
           fullPage: true,
         });
+      assert.equal(await page.locator('[name=n]').inputValue(), '2');
+      assert.equal(await page.locator('[name=duplex]').inputValue(), 'Short');
+      assert.ok(await page.locator('[name=booklet]').isChecked());
+      assert.equal(await page.locator('[data-act=print]').count(), 0);
+      await page.locator('#estimate [data-act=setup]').click();
+      await page.locator('[data-act=test]').click();
+      await page.locator('#cal-proof img').last().waitFor({ timeout: 90000 });
+      await page
+        .locator('#cal-proof img')
+        .evaluateAll((els) => Promise.all(els.map((el) => el.decode())));
+      page.on('dialog', (dialog) => dialog.accept());
+      await page.locator('[data-act=testprint]').click();
+      await page.locator('#cal-confirm button').waitFor();
+      assert.deepEqual(sent, ['front.pdf']);
+      await page.locator('#cal-confirm button').click();
+      await page.locator('#stack').selectOption('B');
+      await page.locator('#invert').selectOption('Upright');
+      await page.locator('[data-act=learn]').click();
+      await page.locator('#cal-read').waitFor({ state: 'hidden' });
+      assert.deepEqual(sent, ['front.pdf', 'back.pdf']);
+      await page.locator('[data-act=layout]').click();
+      await page.locator('[data-act=print]').waitFor({ timeout: 90000 });
+      await page.locator('#stage img').evaluate((el) => el.decode());
+      await page
+        .locator('#thumbs img')
+        .evaluateAll((els) => Promise.all(els.map((el) => el.decode())));
       await page.setViewportSize({ width: 1380, height: 900 });
       assert.ok(
         await page.evaluate(

@@ -149,7 +149,11 @@ def layout(o):
     # Reserve both possible trailing edges when rotating a sheet.
     mx,my = (6,4) if landscape else (4,6)
     gap = o['gap']
+    # Keep the fold centered. In a booklet the binding space belongs at the spine.
     binding = o['binding']
+    if booklet:
+        gap += 2 * binding
+        binding = 0
     cw = (width-2*mx-binding-(columns-1)*gap)/columns
     ch = (height-2*my-(rows-1)*gap)/rows
     for index,side in enumerate(sides):
@@ -235,7 +239,15 @@ def calibration():
     doc = pdf.open()
     for text in ['FRONT 1','FRONT 2','BACK A','BACK B']:
         page = doc.new_page(width=210*MM,height=297*MM)
-        page.insert_text((100,100),'^ TOP    '+text,fontsize=32)
+        page.insert_text((65,78),'TOP    /    DEX Labs duplex test',fontsize=14)
+        page.insert_text((65,190),text,fontsize=60)
+        if text.startswith('FRONT'):
+            page.insert_text((65,235),'Keep both sheets together. Let the ink dry.',fontsize=14)
+            page.insert_text((65,259),'Reload blank sides up. The edge nearest you in the output',fontsize=14)
+            page.insert_text((65,283),'tray goes at the top of the rear tray. Tap Confirm backs.',fontsize=14)
+        else:
+            page.insert_text((65,235),'Which letter is behind FRONT 1?',fontsize=14)
+            page.insert_text((65,259),'Is this text upright when you turn the page like a book?',fontsize=14)
     doc.select([0,2,1,3])
     doc.save('/out/document.pdf')
     for name, indices in [('front',[0,2]),('back',[1,3])]:

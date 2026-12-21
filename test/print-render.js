@@ -23,7 +23,7 @@ async function run() {
   python(`import pymupdf as p,zipfile
 from PIL import Image
 doc=p.open()
-for i in range(5):
+for i in range(8):
  page=doc.new_page(width=176*72/25.4,height=250*72/25.4)
  page.draw_rect(page.rect+ (1,1,-1,-1),color=(0,0,1),width=2)
  page.insert_text((40,85),'B5   /   PAGE '+str(i+1),fontsize=38,color=(.1,.5,.3))
@@ -33,7 +33,7 @@ Image.new('RGB',(1200,400),'red').save('input/source.jpg')
 with zipfile.ZipFile('input/source.cbz','w') as z:z.writestr('../escape.png','file')
 open('input/source.txt','w').write('DEX Labs office')`);
   const convert = (ext) => render({ op: 'convert', ext }, [input], make(ext));
-  assert.equal((await convert('pdf')).count, 5);
+  assert.equal((await convert('pdf')).count, 8);
   assert.equal((await convert('txt')).count, 1);
   await assert.rejects(convert('cbz'), /Unsafe archive/);
   await convert('jpg');
@@ -67,21 +67,49 @@ open('input/source.txt','w').write('DEX Labs office')`);
     (await layout('photo', { landscape: true }, [], 'jpg')).colors,
     1,
   );
-  const duplex = await layout('duplex', { duplex: 'Short', n: 2 });
+  const duplex = await layout(
+    'duplex',
+    { duplex: 'Short', n: 2 },
+    [1, 2, 3, 4, 5],
+  );
   assert.deepEqual(duplex.sides, [
     [1, 2],
     [3, 4],
     [5, null],
     [null, null],
   ]);
-  const booklet = await layout('booklet', { booklet: true });
+  const booklet = await layout('booklet', { booklet: true }, [1, 2, 3, 4, 5]);
   assert.deepEqual(booklet.sides, [
     [null, 1],
     [2, null],
     [null, 3],
     [4, 5],
   ]);
+  const ln = await layout('ln', {
+    booklet: true,
+    color: 'Gray',
+    image: 'Text',
+    gap: 6,
+  });
+  assert.deepEqual(ln.sides, [
+    [8, 1],
+    [2, 7],
+    [6, 3],
+    [4, 5],
+  ]);
+  assert.equal(ln.sheets, 2);
+  assert.equal(ln.colors, 0);
+  await render({ op: 'calibration' }, [], make('calibration'));
   python(`import pymupdf as p
+for file,pairs in [('document',[(8,1),(2,7),(6,3),(4,5)]),('front',[(8,1),(6,3)]),('back',[(4,5),(2,7)])]:
+ doc=p.open('ln/'+file+'.pdf')
+ assert len(doc)==len(pairs)
+ for page,(left,right) in zip(doc,pairs):
+  assert round(page.rect.width*25.4/72)==297 and round(page.rect.height*25.4/72)==210
+  assert page.search_for('PAGE '+str(left))[0].x0<page.rect.width/2<page.search_for('PAGE '+str(right))[0].x0
+for file,labels in [('front',['FRONT 1','FRONT 2']),('back',['BACK A','BACK B'])]:
+ doc=p.open('calibration/'+file+'.pdf')
+ assert len(doc)==2 and all(label in page.get_text() for page,label in zip(doc,labels))
 for name in ['manga','photo','novel','duplex','booklet']:
  doc=p.open(name+'/document.pdf')
  for page in doc:

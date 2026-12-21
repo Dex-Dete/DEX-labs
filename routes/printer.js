@@ -137,6 +137,9 @@ router.get(
     const jobs = state.jobs.map((j) => ({
       ...j,
       retained: !!state.items[j.doc],
+      calibration: !!state.items[j.doc]?.calibration,
+      booklet: !!state.items[j.doc]?.options?.booklet,
+      reloadEdge: state.items[j.doc]?.reloadEdge,
     }));
     return {
       device,
@@ -214,6 +217,7 @@ router.post(
       create({ op: 'calibration' }, [], 'Duplex test', {
         options: options({ duplex: 'Long' }),
         calibration: true,
+        reloadEdge: 'near',
       }),
     true,
   ),
@@ -223,14 +227,23 @@ router.post(
   route((req) => {
     const s = state.settings;
     if (req.body.calibrate) {
+      // Older open tabs sent only the two observations.
+      const completed = state.jobs
+        .filter((j) => state.items[j.doc]?.calibration && j.state === 'spooled')
+        .sort((a, b) => b.created - a.created)[0];
       if (
-        !state.jobs.some(
-          (j) => state.items[j.doc]?.calibration && j.state === 'spooled',
-        )
+        !completed ||
+        (req.body.job && completed.id !== req.body.job) ||
+        typeof req.body.invert !== 'boolean' ||
+        typeof req.body.stack !== 'boolean'
       )
-        throw Error('Finish the numbered test first');
+        throw Error(
+          'Finish the latest numbered test and record both answers first',
+        );
       Object.assign(s, {
         verified: true,
+        calibrationJob: completed.id,
+        reloadEdge: state.items[completed.doc].reloadEdge || 'legacy',
         invert: req.body.invert === true,
         stack: req.body.stack === true,
       });

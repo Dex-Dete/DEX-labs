@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.14.1 (for future sessions)
+
+Light Novel means folded and stapled. Preserve landscape A4 booklet order, short-edge duplex, the centered spine and the calibration pause. Older test sheets use the printed TOP reference. Never submit physical tests without approval.
+
 ## v1.14.0 (for future sessions)
 
 Printer uses a sandboxed Linux worker and the local USB G2010 CUPS queue. Keep the spooler separate from conversion. Never retry uncertain submissions automatically. Preserve data/private and the external worker dependencies. Do not run live print tests without user approval.

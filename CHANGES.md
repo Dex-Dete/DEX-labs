@@ -1,3 +1,7 @@
+# DEX Labs v1.14.1 - Changes
+
+Light Novel now defaults to folded booklets with two logical pages per side. Preview both sides by sheet, print fronts first and confirm backs after reloading. Guided calibration keeps the book open and uses two test sheets.
+
 # DEX Labs v1.14.0 - Changes
 
 Added Printer with local document conversion, A4 layouts, persistent CUPS jobs, manual duplex calibration, saved presets and AirDrop printing. See docs/printer.md for Linux host dependencies and limitations.
