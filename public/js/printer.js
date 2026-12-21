@@ -96,6 +96,12 @@
       return;
     }
     if (closed) return;
+    if (!data.available) {
+      incoming = null;
+      root.innerHTML =
+        '<section class="pl-panel"><h1>Printer</h1><p>Open DEX Labs on your Fedora server to use the Canon from this browser. This installation lacks the isolated Linux conversion worker. See the Printer setup guide in docs/printer.md.</p></section>';
+      return;
+    }
     let files = [],
       pages = [],
       preview,
@@ -108,6 +114,7 @@
       drag;
     const button = (id, text, cls = '') =>
       `<button type="button" class="${cls}" data-act="${id}">${text}</button>`;
+    const diagram = `<svg viewBox="0 0 310 96" width="100%" style="max-width:360px;display:block;margin:auto" role="img" aria-label="Keep the marked top edges together and feed the blank side as calibrated"><g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M38 22h44v60H38z M32 30v58h44 M226 22h44v60h-44z M220 30v58h44 M46 47h28m-28 8h28m-28 8h20 M108 52q44-36 92 0l-16 1m16-1-6-15"/></g><g font-size="11" fill="currentColor" text-anchor="middle"><text x="60" y="15">TOP ↑</text><text x="248" y="15">TOP ↑</text><text x="60" y="37">Front</text><text x="248" y="56">Blank</text><text x="154" y="70">Keep stack</text></g></svg>`;
     const field = (k) => {
       const a = data.choices[k],
         title = labels[k] || k[0].toUpperCase() + k.slice(1);
@@ -142,7 +149,7 @@
  <div class="pl-panel"><h2>Print queue &amp; history</h2><div id="jobs"></div></div>
  <div class="pl-panel"><details><summary>Duplex calibration</summary>
  <p>1. Mark the upper edge of two blank A4 sheets on the side facing you. Load marks up at the rear tray. Review and print the test fronts.</p>
- <p>2. Check which face received ink. Load the blank faces toward that same side, with the printed TOP at the upper edge. Keep the stack together. Confirm the second pass in the queue.</p>
+ ${diagram}<p>2. Check which face received ink. Load the blank faces toward that same side, with the printed TOP at the upper edge. Keep the stack together. Confirm the second pass in the queue.</p>
  <p>3. Turn sheet 1 like a book. Record the back and its orientation. Repeat this loading method every time.</p>
  ${button('test', 'Prepare numbered test')}<label>Behind front 1<select id="stack"><option value="">Choose…</option><option>A</option><option>B</option></select></label>
  <label>Back orientation<select id="invert"><option value="">Choose…</option><option>Upright</option><option>Inverted</option></select></label>${button('learn', 'Save calibration')}</details>
@@ -303,7 +310,7 @@
         .map((_, i) =>
           button(
             'goto:' + i,
-            `<img loading="lazy" width="45" alt="Side ${i + 1}" src="${image(p.id, i, 16)}"><br>${i + 1}`,
+            `<img loading="lazy" width="45" alt="Side ${i + 1}" src="${image(p.id, i, 16)}" height="62" style="object-fit:contain"><br>${i + 1}`,
             index === i ? 'chosen' : '',
           ),
         )
@@ -316,7 +323,7 @@
  <small>Estimated coverage ${p.coverage ?? '—'}% · ${paper && ink && p.coverage != null ? '~LKR ' + Math.ceil(paper * p.sheets + (ink * p.count * p.coverage) / 100) : 'Set paper and ink costs'} · ${seconds ? '~' + Math.ceil((seconds * p.count) / 60) + ' min' : 'Set seconds per side'}<br>Dashed line shows safe area. Coverage uses sampled darkness, not ink telemetry.</small>
  ${p.scale < 65 ? '<p>Small text may be hard to read. Zoom in to check.</p>' : ''}
  ${duplex && !p.verified && !p.calibration ? '<p>Complete duplex calibration before printing.</p>' : ''}
- <div class="pl-line"><a download href="${base}/document/${p.id}/pdf">Download A4 PDF</a>${button('print', 'Print now', 'pl-primary')}</div>`;
+ <div class="pl-line"><a download href="${base}/document/${p.id}/pdf">Download A4 PDF</a>${before || (duplex && !p.verified && !p.calibration) ? '' : button('print', 'Print now', 'pl-primary')}</div>`;
     }
     function dashboard() {
       const { device, jobs } = data;
@@ -350,7 +357,7 @@
               }[j.state] || [];
             return `<article><b>${esc(j.name)} · ${j.state === 'spooled' ? 'CUPS completed · check output' : j.state}</b> ${j.pass}
  <small>${new Date(j.created).toLocaleString()} · CUPS ${j.ids.join(', ') || '—'} ${esc(j.error || '')}</small>
- ${j.state === 'reload' ? '<div class="reload">↑ TOP<br>▤ → ▥<br>Reload blank faces as calibrated. Keep stack order. Confirm only after all fronts have exited.</div>' : ''}
+ ${j.state === 'reload' ? '<div class="reload">' + diagram + 'Reload blank faces as calibrated. Keep stack order. Confirm only after all fronts have exited.</div>' : ''}
  ${j.state === 'uncertain' ? '<p>Check CUPS and paper before reprinting. Submission may have succeeded.</p>' : ''}
  ${j.retained ? button('review:' + j.doc, j.state === 'failed' ? 'Review & retry' : 'Review PDF') : ''}
  ${actions.map((a) => button(a + ':' + j.id, a === 'back' ? 'Confirm backs' : a)).join('')}</article>`;
@@ -375,6 +382,8 @@
       }
     }
     async function load(list) {
+      if (files.length + list.length > 20)
+        throw Error('Up to 20 files per batch');
       for (const f of list) {
         const body = new FormData();
         body.append('file', f);
@@ -394,6 +403,40 @@
     };
     root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') $('.proof').classList.remove('expanded');
+    });
+    let initialDistance, startZoom;
+    const distance = (touches) =>
+      Math.hypot(
+        touches[0].clientX - touches[1].clientX,
+        touches[0].clientY - touches[1].clientY,
+      );
+    $('#stage').addEventListener('touchstart', (e) => {
+      if (preview && e.touches.length === 2) {
+        initialDistance = distance(e.touches);
+        startZoom = zoom;
+      }
+    });
+    $('#stage').addEventListener(
+      'touchmove',
+      (e) => {
+        if (!initialDistance || e.touches.length !== 2 || !$('.sheet')) return;
+        e.preventDefault();
+        zoom = Math.max(
+          50,
+          Math.min(
+            300,
+            Math.round((startZoom * distance(e.touches)) / initialDistance),
+          ),
+        );
+        $('.sheet').style.width = zoom + '%';
+      },
+      { passive: false },
+    );
+    $('#stage').addEventListener('touchend', () => {
+      if (initialDistance) {
+        initialDistance = 0;
+        draw();
+      }
     });
     form.onsubmit = (e) => e.preventDefault();
     form.oninput = (e) => {

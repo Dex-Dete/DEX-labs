@@ -68,6 +68,10 @@ const server = require(path.join(app, 'server.js')).listen(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      await page
+        .locator('#thumbs img')
+        .first()
+        .evaluate((el) => el.decode());
       if (process.env.KEEP_PRINT_SAMPLE)
         await page.screenshot({
           path: process.env.KEEP_PRINT_SAMPLE + '/mobile.png',

@@ -51,11 +51,22 @@ def run(t):
                        ColorModel='RGB' if o['color']=='Color' else 'Gray',copies='1',
                        StpFullBleed='False',StpImageType=o['image'],StpiShrinkOutput='Crop',
                        sides='one-sided', **{'ipp-attribute-fidelity':'true','print-scaling':'none','number-up':'1','job-sheets':'none,none'})
-        return dict(id=conn.printFile(QUEUE,t['file'],t['title'],options))
+        job = conn.printFile(QUEUE,t['file'],t['title'],options)
+        # Privacy policies can withhold the title. Persist the immutable IPP identity.
+        try:
+            identity = conn.getJobAttributes(job)['job-uuid']
+        except (KeyError, cups.IPPError):
+            return dict(id=job, state='uncertain')
+        return dict(id=job, uuid=identity)
     job = t['id']
-    a = conn.getJobAttributes(job)
-    if a['job-name']!=t['title'] or not a['job-printer-uri'].endswith('/'+QUEUE):
-        raise ValueError('CUPS job identity changed')
+    try:
+        a = conn.getJobAttributes(job)
+    except cups.IPPError as exc:
+        if exc.args[0] == cups.IPP_NOT_FOUND:
+            return dict(state='uncertain')
+        raise
+    if not t.get('uuid') or a.get('job-uuid')!=t['uuid'] or not a['job-printer-uri'].endswith('/'+QUEUE):
+        return dict(state='uncertain')
     if op=='cancel':
         conn.cancelJob(job)
     elif op=='pause':

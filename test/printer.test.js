@@ -32,8 +32,9 @@ test('virtual spooler preserves jobs, requires manual reload, and prevents repla
     if (t.op === 'status') return { state: online ? 'Ready' : 'Offline' };
     if (t.op === 'send') {
       sent.push(t.file);
-      return { id: sent.length };
+      return { id: sent.length, uuid: 'virtual-' + sent.length };
     }
+    assert.equal(t.uuid, 'virtual-' + t.id);
     return { state: result };
   }
   let q = queue(dir, virtual);

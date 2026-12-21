@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 const multer = require('multer');
 const router = require('express').Router();
 const { choices, ranges, options } = require('../lib/printer/settings');
-const { render, bridge } = require('../lib/printer/worker');
+const { render, bridge, available } = require('../lib/printer/worker');
 const store = require('../lib/airdrop-store');
 const root = path.resolve(__dirname, '../data/private/printer');
 fs.mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -22,10 +22,18 @@ const upload = multer({
 let active = false,
   tail = Promise.resolve(),
   waiting = 0;
-const disk = () =>
-  fs
-    .readdirSync(root, { recursive: true })
-    .reduce((s, f) => s + fs.lstatSync(path.join(root, f)).size, 0);
+let nextScan = 0,
+  used = 0;
+async function disk() {
+  if (Date.now() >= nextScan) {
+    let total = 0;
+    for (const file of await fs.promises.readdir(root, { recursive: true }))
+      total += (await fs.promises.lstat(path.join(root, file))).size;
+    used = total;
+    nextScan = Date.now() + 15000;
+  }
+  return used;
+}
 for (const f of fs.readdirSync(root))
   if (
     /^(?:[0-9a-f-]{32,36}|(?:thumb|input)-[A-Za-z0-9]{6})$/.test(f) &&
@@ -43,7 +51,10 @@ function route(fn, serial = false) {
         try {
           if (req.aborted || res.destroyed) throw Error('Disconnected');
           const d = fs.statfsSync(root);
-          if (d.bavail * d.bsize < 1.5 * 1024 ** 3 || disk() > 3 * 1024 ** 3)
+          if (
+            d.bavail * d.bsize < 1.5 * 1024 ** 3 ||
+            (await disk()) > 3 * 1024 ** 3
+          )
             throw Error('Printer storage full. Remove older documents.');
           return await fn(req);
         } finally {
@@ -56,11 +67,9 @@ function route(fn, serial = false) {
       if (result.file) res.sendFile(result.file);
       else res.json(result);
     } catch (e) {
-      res
-        .status(400)
-        .json({
-          error: e.code ? 'File unavailable or upload too large' : e.message,
-        });
+      res.status(400).json({
+        error: e.code ? 'File unavailable or upload too large' : e.message,
+      });
     }
   };
 }
@@ -74,6 +83,7 @@ async function create(task, inputs, name, fields = {}) {
   fs.mkdirSync(folder(id), { mode: 0o700 });
   try {
     const info = await render(task, inputs, folder(id));
+    nextScan = 0;
     const result = {
       ...info,
       ...fields,
@@ -97,7 +107,7 @@ async function source(file, name) {
   if (fs.statSync(file).size > max) throw Error('Maximum file size is 128 MiB');
   const temp = fs.mkdtempSync(path.join(root, 'input-'));
   try {
-    fs.copyFileSync(file, path.join(temp, 'source.' + ext));
+    await fs.promises.copyFile(file, path.join(temp, 'source.' + ext));
     return await create({ op: 'convert', ext }, [temp], name.slice(0, 180), {
       office: 'doc docx xls xlsx ppt pptx odt ods odp rtf txt csv'
         .split(' ')
@@ -130,6 +140,7 @@ router.get(
     }));
     return {
       device,
+      available,
       jobs,
       formats,
       choices,
@@ -303,6 +314,7 @@ router.post(
   '/print',
   route((req) => {
     const { id, key } = req.body;
+    if (!available) throw Error('Linux print host required');
     item(id);
     if (req.body.confirm !== true || typeof key !== 'string')
       throw Error('Confirm print first');
