@@ -90,7 +90,8 @@ const server = require(path.join(app, 'server.js')).listen(
         });
       assert.equal(await page.locator('[name=n]').inputValue(), '2');
       assert.equal(await page.locator('[name=duplex]').inputValue(), 'Short');
-      assert.ok(await page.locator('[name=booklet]').isChecked());
+      assert.ok(!(await page.locator('[name=booklet]').isChecked()));
+      assert.ok(await page.locator('[name=novel]').isChecked());
       assert.equal(await page.locator('[data-act=print]').count(), 0);
       await page.locator('#estimate [data-act=setup]').click();
       await page.locator('[data-act=test]').click();
@@ -120,6 +121,24 @@ const server = require(path.join(app, 'server.js')).listen(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      await page.getByRole('button', { name: 'Print odd A4 sides' }).click();
+      await page.getByRole('button', { name: 'Print even A4 sides' }).waitFor();
+      assert.deepEqual(sent, ['front.pdf', 'back.pdf', 'front.pdf']);
+      await page.getByRole('button', { name: 'Print even A4 sides' }).click();
+      await page
+        .locator('#jobs article')
+        .filter({ hasText: 'CUPS completed' })
+        .nth(1)
+        .waitFor();
+      assert.deepEqual(sent, [
+        'front.pdf',
+        'back.pdf',
+        'front.pdf',
+        'back.pdf',
+      ]);
+      assert.deepEqual(fs.readdirSync(path.join(app, 'data/private/printer')), [
+        'queue.json',
+      ]);
       console.log('Passed AirDrop handoff, mobile and desktop preview');
     } catch (e) {
       console.error(e);

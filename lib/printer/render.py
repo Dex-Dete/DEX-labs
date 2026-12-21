@@ -86,10 +86,16 @@ def convert(ext):
     return dict(count=len(doc))
 
 
-def impose(pages, n, booklet, duplex, copies, collate):
+def impose(pages, n, booklet, duplex, copies, collate, cut_stack=False):
     pages = list(pages)
-    pages += [None] * (-len(pages) % (4 if booklet else n))
-    if booklet:
+    pages += [None] * (-len(pages) % (4 if booklet or cut_stack else n))
+    if cut_stack:
+        # After cutting, the left pile precedes the right. Backs mirror the fronts.
+        middle = len(pages)//2
+        sides = []
+        for i in range(0,middle,2):
+            sides.extend([[pages[i],pages[middle+i]],[pages[middle+i+1],pages[i+1]]])
+    elif booklet:
         sides = []
         for i in range(0,len(pages)//2,2):
             sides.extend([[pages[-1-i], pages[i]], [pages[i+1], pages[-2-i]]])
@@ -140,7 +146,7 @@ def layout(o):
     columns,rows = {1:(1,1),2:(1,2),4:(2,2),6:(2,3),9:(3,3)}[n]
     if landscape:
         columns,rows = rows,columns
-    sides = impose(order,n,booklet,duplex,o['copies'],o['collate'])
+    sides = impose(order,n,booklet,duplex,o['copies'],o['collate'],o['cutStack'])
     require(len(sides)<=LIMIT, 'Limit of 400 printed sides')
     output = pdf.open()
     smallest = 1
@@ -153,6 +159,9 @@ def layout(o):
     binding = o['binding']
     if booklet:
         gap += 2 * binding
+        binding = 0
+    leaf_binding = binding if o['cutStack'] else 0
+    if o['cutStack']:
         binding = 0
     cw = (width-2*mx-binding-(columns-1)*gap)/columns
     ch = (height-2*my-(rows-1)*gap)/rows
@@ -171,10 +180,13 @@ def layout(o):
                     target.draw_line((x*MM,(y-gap/2)*MM),((x+cw)*MM,(y-gap/2)*MM),width=.35,dashes='[3 4] 0' if o['cuts'] else None)
             if not num:
                 continue
+            if leaf_binding and index%2==0:
+                x += leaf_binding
+            cell = cw-leaf_binding
             h = ch
             if o['numbers']:
                 h -= 5
-                target.insert_text(((x+cw/2-2)*MM,(y+h+3.5)*MM),str(num),fontsize=8)
+                target.insert_text(((x+cell/2-2)*MM,(y+h+3.5)*MM),str(num),fontsize=8)
             doc,i = pages[num-1]
             src = doc[i]
             if src.rotation:
@@ -186,7 +198,7 @@ def layout(o):
                 box = Image.frombytes('L',(p.width,p.height),p.samples).point(lambda v:255 if v<251 else 0).getbbox()
                 if box:
                     clip = (pdf.Rect(box)* (pdf.Rect(0,0,p.width,p.height).torect(src.rect)) + (-2,-2,2,2)) & src.rect
-            wbox = min(cw,o['width'] or cw)*MM
+            wbox = min(cell,o['width'] or cell)*MM
             hbox = min(h,o['height'] or h)*MM
             rotate = o['rotate'] and (clip.width>clip.height)!=(wbox>hbox)
             bw,bh = (hbox,wbox) if rotate else (wbox,hbox)
@@ -199,7 +211,7 @@ def layout(o):
             w,t = clip.width*ratio,clip.height*ratio
             if rotate:
                 w,t = t,w
-            cx,cy = (x+cw/2)*MM,(y+h/2)*MM
+            cx,cy = (x+cell/2)*MM,(y+h/2)*MM
             rect = pdf.Rect(cx-w/2,cy-t/2,cx+w/2,cy+t/2)
             if raster:
                 target.insert_image(rect,stream=adjusted(src,clip,ratio*o['dpi']/72,o),rotate=90 if rotate else 0)

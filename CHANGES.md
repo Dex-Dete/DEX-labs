@@ -1,3 +1,7 @@
+# DEX Labs v1.14.2 - Changes
+
+Light Novel now puts two pages on A4 before splitting odd and even sides. It waits for confirmation between passes. Cut & stack is optional. Completed and cancelled jobs delete their printer files, and removing a history entry now deletes the retained PDF.
+
 # DEX Labs v1.14.1 - Changes
 
 Light Novel now defaults to folded booklets with two logical pages per side. Preview both sides by sheet, print fronts first and confirm backs after reloading. Guided calibration keeps the book open and uses two test sheets.

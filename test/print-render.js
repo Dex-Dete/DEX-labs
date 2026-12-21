@@ -85,6 +85,20 @@ open('input/source.txt','w').write('DEX Labs office')`);
     [null, 3],
     [4, 5],
   ]);
+  const linear = await layout('linear', { novel: true, color: 'Gray' });
+  assert.deepEqual(linear.sides, [
+    [1, 2],
+    [3, 4],
+    [5, 6],
+    [7, 8],
+  ]);
+  const cut = await layout('cut', { cutStack: true, binding: 6 });
+  assert.deepEqual(cut.sides, [
+    [1, 5],
+    [6, 2],
+    [3, 7],
+    [8, 4],
+  ]);
   const ln = await layout('ln', {
     booklet: true,
     color: 'Gray',
@@ -106,6 +120,11 @@ for file,pairs in [('document',[(8,1),(2,7),(6,3),(4,5)]),('front',[(8,1),(6,3)]
  assert len(doc)==len(pairs)
  for page,(left,right) in zip(doc,pairs):
   assert round(page.rect.width*25.4/72)==297 and round(page.rect.height*25.4/72)==210
+  assert page.search_for('PAGE '+str(left))[0].x0<page.rect.width/2<page.search_for('PAGE '+str(right))[0].x0
+for file,pairs in [('front',[(1,2),(5,6)]),('back',[(7,8),(3,4)])]:
+ doc=p.open('linear/'+file+'.pdf')
+ assert len(doc)==2
+ for page,(left,right) in zip(doc,pairs):
   assert page.search_for('PAGE '+str(left))[0].x0<page.rect.width/2<page.search_for('PAGE '+str(right))[0].x0
 for file,labels in [('front',['FRONT 1','FRONT 2']),('back',['BACK A','BACK B'])]:
  doc=p.open('calibration/'+file+'.pdf')

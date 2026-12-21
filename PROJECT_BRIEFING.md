@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.14.2 (for future sessions)
+
+Light Novel uses consecutive pairs by default. Apply odd and even selection to composed A4 sides only. Offer Cut & stack separately. Preserve calibration, the reload pause and file deletion after the final pass.
+
 ## v1.14.1 (for future sessions)
 
 Light Novel means folded and stapled. Preserve landscape A4 booklet order, short-edge duplex, the centered spine and the calibration pause. Older test sheets use the printed TOP reference. Never submit physical tests without approval.

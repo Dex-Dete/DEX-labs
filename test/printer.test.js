@@ -38,7 +38,16 @@ test('virtual spooler preserves jobs, requires manual reload, and prevents repla
     return { state: result };
   }
   let q = queue(dir, virtual);
+  q.state.items.source = { key: 'original' };
+  function mockFiles(id) {
+    fs.mkdirSync(q.folder(id));
+    for (const f of ['document.pdf', 'front.pdf', 'back.pdf', '0-16.png'])
+      fs.writeFileSync(path.join(q.folder(id), f), 'sample');
+  }
+  mockFiles('test');
+  mockFiles('source');
   const doc = (q.state.items.test = {
+    sourceIds: ['source'],
     key: 'once',
     options: options({ duplex: 'Long' }),
     verified: true,
@@ -56,6 +65,10 @@ test('virtual spooler preserves jobs, requires manual reload, and prevents repla
   await q.tick();
   assert.equal(q.state.jobs[0].state, 'reload');
   assert.equal(sent.length, 1);
+  assert.ok(fs.existsSync(path.join(q.folder('test'), 'back.pdf')));
+  assert.equal(q.discard('test', q.state.items.test.key), false);
+  await assert.rejects(q.action(j.id, 'remove'));
+
   await q.action(j.id, 'back');
   await q.tick();
   await q.tick();
@@ -64,11 +77,25 @@ test('virtual spooler preserves jobs, requires manual reload, and prevents repla
     ['front.pdf', 'back.pdf'],
   );
   assert.equal(q.state.sheets, 2);
+  assert.equal(fs.existsSync(q.folder('test')), false);
+  assert.equal(fs.existsSync(q.folder('source')), false);
+  assert.equal(q.state.items.test, undefined);
+  await q.action(j.id, 'remove');
+  mockFiles('test');
+  q.state.items.test = { ...doc, key: 'second' };
   result = 'failed';
   const retry = q.enqueue('test', q.state.items.test.key);
   await q.tick();
   await q.tick();
   assert.equal(retry.state, 'failed');
+  await q.action(retry.id, 'remove');
+  assert.equal(fs.existsSync(q.folder('test')), false);
+  mockFiles('draft');
+  q.state.items.draft = { key: 'key' };
+  assert.equal(q.discard('draft', 'wrong'), false);
+  assert.equal(q.discard('draft', 'key'), true);
+  assert.equal(fs.existsSync(q.folder('draft')), false);
+  q.state.items.test = { ...doc, key: 'third' };
   const next = q.enqueue('test', q.state.items.test.key);
   next.state = 'sending';
   q.save();

@@ -137,9 +137,9 @@ router.get(
     const jobs = state.jobs.map((j) => ({
       ...j,
       retained: !!state.items[j.doc],
-      calibration: !!state.items[j.doc]?.calibration,
+      calibration: j.calibration || !!state.items[j.doc]?.calibration,
       booklet: !!state.items[j.doc]?.options?.booklet,
-      reloadEdge: state.items[j.doc]?.reloadEdge,
+      reloadEdge: j.reloadEdge || state.items[j.doc]?.reloadEdge,
     }));
     return {
       device,
@@ -206,7 +206,7 @@ router.post(
       { op: 'layout', options: { ...o, invert, stack, order } },
       ids.map(folder),
       sources[0].name,
-      { options: o, verified, stack, invert },
+      { options: o, verified, stack, invert, sourceIds: ids },
     );
   }, true),
 );
@@ -229,7 +229,11 @@ router.post(
     if (req.body.calibrate) {
       // Older open tabs sent only the two observations.
       const completed = state.jobs
-        .filter((j) => state.items[j.doc]?.calibration && j.state === 'spooled')
+        .filter(
+          (j) =>
+            (j.calibration || state.items[j.doc]?.calibration) &&
+            j.state === 'spooled',
+        )
         .sort((a, b) => b.created - a.created)[0];
       if (
         !completed ||
@@ -243,7 +247,10 @@ router.post(
       Object.assign(s, {
         verified: true,
         calibrationJob: completed.id,
-        reloadEdge: state.items[completed.doc].reloadEdge || 'legacy',
+        reloadEdge:
+          completed.reloadEdge ||
+          state.items[completed.doc]?.reloadEdge ||
+          'legacy',
         invert: req.body.invert === true,
         stack: req.body.stack === true,
       });
@@ -335,9 +342,19 @@ router.post(
   }),
 );
 router.post(
+  '/discard',
+  route((req) => {
+    const { id, key } = req.body;
+    const deleted = q.discard(id, key);
+    nextScan = 0;
+    return { deleted };
+  }),
+);
+router.post(
   '/job',
   route(async (req) => {
     await q.action(req.body.id, req.body.op);
+    nextScan = 0;
     return { ok: true };
   }),
 );

@@ -7,11 +7,12 @@
       { quality: 'Maximum', color: 'Gray', dpi: 600, image: 'LineArt' },
     ],
     'Light Novel': [
-      'Fold & staple · 2 + 2',
+      '2 per side · Odd then even',
       {
         color: 'Gray',
         image: 'Text',
-        booklet: true,
+        novel: true,
+        rotate: false,
         n: 2,
         landscape: true,
         duplex: 'Short',
@@ -49,7 +50,9 @@
     sharp: 'Sharpen',
     annotations: 'Include annotations',
     duplex: 'Manual duplex',
-    booklet: 'Booklet · 2-up, short edge',
+    booklet: 'Fold & staple booklet',
+    novel: 'Two pages per side · odd then even',
+    cutStack: 'Cut & stack',
     hours: 'Retention (hours)',
     paper: 'LKR per sheet',
     ink: 'LKR per full coverage side',
@@ -99,6 +102,10 @@
       clearInterval(timer);
     };
     const $ = (q) => root.querySelector(q);
+    function discard(doc) {
+      if (!doc) return Promise.resolve();
+      return api('/discard', { id: doc.id, key: doc.key });
+    }
     let data;
     try {
       data = await api();
@@ -140,7 +147,7 @@
       return (
         'Wait for all fronts and let the ink dry. Keep the sheets together. ' +
         how +
-        ' Load the stack upright with blank faces up. Tap Confirm backs once.'
+        ' Load the stack upright with blank faces up. Confirm the second pass once.'
       );
     }
     const field = (k) => {
@@ -159,9 +166,9 @@
  <div id="sources"></div>
  <form id="prefs"><div class="fields">${['n', 'copies', 'color', 'quality'].map(field).join('')}</div>
  <small id="resolution"></small>
- <div id="booklet-help" class="ln-guide" hidden><strong>Fold &amp; staple</strong>
- <div class="ln-example"><span>Front<br><b>8 │ 1</b></span><span>Back<br><b>2 │ 7</b></span></div>
- <small>Outer sheet of an 8-page book. DEX pairs the pages, prints all fronts, then waits for you to reload. Fold the nested sheets in half and staple the crease. Use all pages.</small>
+ <div id="booklet-help" class="ln-guide" hidden>
+ <div id="novel-options">${field('cutStack')}<small id="novel-help"></small></div>
+ <div id="fold-help">Fold and staple the nested sheets.</div>
  <div id="setup-link"></div></div>
  <details><summary>Pages &amp; order</summary><label>Source numbers or ranges<input name="range" placeholder="All, or 1-4,8,6"></label>
  <select aria-label="Parity" name="parity"><option>All</option><option>Odd</option><option>Even</option></select>
@@ -169,7 +176,7 @@
  ${field('collate')}${button('apply', 'Apply order')} ${button('reset', 'Restore all')}<div id="pages"></div></details>
  ${group('A4 layout', 'fit scale landscape rotate gap binding width height rtl lines cuts numbers', '210 × 297 mm · safe inset 4 mm sides, 6 mm ends. Photo limits of zero use the whole cell.')}
  ${group('Color & detail', 'image dpi brightness contrast saturation gamma sharp trim saveInk annotations', 'Effects rasterize content at the selected DPI. Neutral color and grayscale layouts preserve vectors.')}
- ${group('Paper & binding', 'media duplex booklet', 'Use High or Maximum with photo media. Borderless and black-only ink are unverified. Booklet overrides orientation, layout and duplex.')}
+ ${group('Paper & binding', 'media duplex novel booklet', 'Use High or Maximum with photo media. Borderless and black-only ink are unverified. Booklet overrides orientation, layout and duplex.')}
  </form>
  <details><summary>My presets</summary><div id="saved"></div>${button('save', 'Save current settings')}</details>
  ${button('layout', 'Build A4 preview', 'pl-primary full')}
@@ -214,7 +221,20 @@
       );
     }
     function syncBooklet() {
-      const on = control('booklet').checked;
+      const novel = control('novel').checked;
+      const on = control('booklet').checked || novel;
+      $('#novel-options').hidden = !novel;
+      $('#fold-help').hidden = novel;
+      if (!novel) control('cutStack').checked = false;
+      control('booklet').disabled = novel;
+      control('novel').disabled = control('booklet').checked;
+      control('rtl').disabled = control('rotate').disabled = novel;
+      if (novel) {
+        control('rtl').checked = control('rotate').checked = false;
+        $('#novel-help').textContent = control('cutStack').checked
+          ? 'Cut on the center guide. Stack the left pile over the right. DEX pairs pages so each leaf reads in order.'
+          : 'Keep A4 whole. Side 1 holds pages 1 and 2. Side 2 holds 3 and 4. Turn on Cut & stack before cutting.';
+      }
       $('#booklet-help').hidden = !on;
       for (const k of [
         'n',
@@ -274,6 +294,7 @@
           ? '300'
           : '600') +
         ' DPI';
+      if (preview?.sources) discard(preview).catch(() => {});
       preview = null;
       index = 0;
       before = false;
@@ -339,7 +360,7 @@
       return base + '/document/' + id + '/' + i + '/' + dpi;
     }
     function sheetPlan(p) {
-      if (!p.options.booklet) return '';
+      if (!p.options.booklet && !p.options.novel) return '';
       const pair = (i) => {
         const nums = [...p.sides[i]];
         if (p.options.rtl) nums.reverse();
@@ -347,8 +368,18 @@
       };
       const row = (i) =>
         `<tr><th>${i + 1}</th><td>${pair(i * 2)}</td><td>${pair(i * 2 + 1)}</td></tr>`;
-      return `<div class="ln-guide"><b>Sheet ${Math.floor(index / 2) + 1} · ${index % 2 ? 'Back' : 'Front'}</b><div class="ln-plan"><table><thead><tr><th>Sheet</th><th>Front</th><th>Back</th></tr></thead><tbody>${Array.from({ length: p.sheets }, (_, i) => row(i)).join('')}</tbody></table></div>
-      <small>Reading order after folding. ${p.verified ? 'All fronts first. After reloading, backs print in ' + (p.stack ? 'reverse' : 'the same') + ' sheet order.' : 'Calibration sets the order and rotation of the backs.'} ${p.sides.some((side) => side.includes(null)) ? 'Blank slots complete the last group of four.' : ''}</small></div>`;
+      const sides = Array.from({ length: p.sheets }, (_, i) => 2 * i + 1);
+      const backs = sides.map((i) => i + 1);
+      if (p.stack) backs.reverse();
+      const list = (nums) =>
+        nums.length > 6
+          ? nums.slice(0, 3).join(', ') + ' … ' + nums.at(-1)
+          : nums.join(', ');
+      const plan = p.options.novel
+        ? `<p>1 · Print odd A4 sides (${list(sides)})<br>2 · Reload, then confirm even sides (${list(backs)})</p>`
+        : '';
+      return `<div class="ln-guide">${plan}<b>Sheet ${Math.floor(index / 2) + 1} · ${index % 2 ? 'Back' : 'Front'}</b><div class="ln-plan"><table><thead><tr><th>Sheet</th><th>Front</th><th>Back</th></tr></thead><tbody>${Array.from({ length: p.sheets }, (_, i) => row(i)).join('')}</tbody></table></div>
+      <small>${p.options.booklet ? 'Reading order after folding.' : p.options.cutStack ? 'Cut on the center line. Put the left pile on top.' : 'Keep the sheet whole. The numbers inside each side are source pages.'} ${p.verified ? 'All fronts first. After reloading, backs print in ' + (p.stack ? 'reverse' : 'the same') + ' sheet order.' : 'Calibration sets the order and rotation of the backs.'} ${p.sides.some((side) => side.includes(null)) ? 'Blank slots complete the last group of four.' : ''}</small></div>`;
     }
     function draw() {
       const p = preview;
@@ -399,7 +430,7 @@
  <small>Estimated coverage ${p.coverage ?? '—'}% · ${paper && ink && p.coverage != null ? '~LKR ' + Math.ceil(paper * p.sheets + (ink * p.count * p.coverage) / 100) : 'Set paper and ink costs'} · ${seconds ? '~' + Math.ceil((seconds * p.count) / 60) + ' min' : 'Set seconds per side'}<br>Dashed line shows safe area. Coverage uses sampled darkness, not ink telemetry.</small>
  ${p.scale < 65 ? '<p>Small text may be hard to read. Zoom in to check.</p>' : ''}
  ${duplex && !p.verified && !p.calibration ? button('setup', 'Set up two-sided printing', 'pl-primary') : ''}
- <div class="pl-line"><a download href="${base}/document/${p.id}/pdf">Download A4 PDF</a>${before || (duplex && !p.verified && !p.calibration) ? '' : button('print', duplex ? 'Print fronts' : 'Print now', 'pl-primary')}</div>`;
+ <div class="pl-line"><a download href="${base}/document/${p.id}/pdf">Download A4 PDF</a>${before || (duplex && !p.verified && !p.calibration) ? '' : button('print', o.novel ? 'Print odd A4 sides' : duplex ? 'Print fronts' : 'Print now', 'pl-primary')}</div>`;
     }
     function calibration() {
       const jobs = data.jobs.filter((j) => j.calibration);
@@ -471,10 +502,10 @@
               }[j.state] || [];
             return `<article><b>${esc(j.name)} · ${j.state === 'spooled' ? 'CUPS completed · check output' : j.state}</b> ${j.pass}
  <small>${new Date(j.created).toLocaleString()} · CUPS ${j.ids.join(', ') || '—'} ${esc(j.error || '')}</small>
- ${j.state === 'reload' ? '<div class="reload">' + diagram + reloadInstructions(j) + '</div>' : ''}
+ ${j.state === 'reload' ? '<div class="reload">' + diagram + (j.novel ? 'Odd A4 sides sent. ' : '') + reloadInstructions(j) + '</div>' : ''}
  ${j.state === 'uncertain' ? '<p>Check CUPS and paper before reprinting. Submission may have succeeded.</p>' : ''}
  ${j.retained && !j.calibration ? button('review:' + j.doc, j.state === 'failed' ? 'Review & retry' : 'Review PDF') : ''}
- ${actions.map((a) => button(a + ':' + j.id, a === 'back' ? 'Confirm backs' : a)).join('')}</article>`;
+ ${actions.map((a) => button(a + ':' + j.id, a === 'back' ? (j.novel ? 'Print even A4 sides' : 'Confirm backs') : a)).join('')}</article>`;
           })
           .join('') || '<small>No recent print jobs</small>';
     }
@@ -591,7 +622,11 @@
             settings: p?.settings || settings(),
           });
           saved();
-        } else if (['up', 'down', 'remove'].includes(a)) {
+        } else if (
+          ['up', 'down', 'remove'].includes(a) &&
+          Number.isInteger(i)
+        ) {
+          if (a === 'remove') await discard(files[i]);
           const f = files.splice(i, 1)[0];
           if (a !== 'remove')
             files.splice(Math.max(0, i + (a === 'up' ? -1 : 1)), 0, f);
@@ -619,6 +654,7 @@
           )
             return;
           const ids = files.map((f) => f.id);
+          invalidate();
           form.inert = true;
           try {
             preview = await api('/layout', {
@@ -644,6 +680,7 @@
           $('#cal-start').hidden = false;
           $('#cal-start').scrollIntoView({ block: 'center' });
         } else if (a === 'test') {
+          if (testPreview) await discard(testPreview);
           testPreview = await api('/calibration', {});
           $('#cal-proof').innerHTML =
             `<div class="ln-example">${[0, 2].map((i) => `<img src="${image(testPreview.id, i, 90)}" alt="Front ${i / 2 + 1}">`).join('')}</div>
@@ -675,6 +712,7 @@
           $('#invert').value = '';
           await refresh();
         } else if (a === 'review') {
+          invalidate();
           preview = await api('/document/' + id);
           index = 0;
           before = false;
@@ -685,11 +723,15 @@
             throw Error('Review final A4 output first');
           if (
             !confirm(
-              preview.options.duplex !== 'Off'
-                ? 'Print fronts on ' +
+              preview.options.novel
+                ? 'Print odd sides of the prepared A4 PDF on ' +
+                    preview.sheets +
+                    ' sheets? The even sides wait for your confirmation. DEX deletes the job files after both passes.'
+                : preview.options.duplex !== 'Off'
+                  ? 'Print fronts on ' +
                     preview.sheets +
                     ' A4 sheets? DEX will pause so you can reload the stack before printing backs.'
-                : 'Send ' +
+                  : 'Send ' +
                     preview.sheets +
                     ' A4 sheets to the physical Canon? Check media, tray and preview. Offline jobs wait for reconnection.',
             )
@@ -700,7 +742,11 @@
             key: preview.key,
             confirm: true,
           });
-          invalidate();
+          if (preview.sources) {
+            preview = null;
+            files = [];
+            reset();
+          } else invalidate();
           $('.proof').classList.remove('expanded');
           await refresh();
           $('#queue-panel').scrollIntoView({ block: 'center' });
@@ -751,23 +797,47 @@
             $('#calibration').open = false;
             $('[data-act="layout"]').scrollIntoView({ block: 'center' });
             $('#setup-link').textContent =
-              '✓ Saved. Build a fresh preview to print your booklet.';
+              '✓ Saved. Build a fresh preview to print.';
           } else draw();
         } else if (id) {
           if (
             a === 'back' &&
             !confirm(
-              'Front pass finished and sheets reloaded? Print reverse sides now?',
+              data.jobs.find((j) => j.id === id)?.novel
+                ? 'Are all odd sides finished and reloaded? Print the even A4 sides now?'
+                : 'Front pass finished and sheets reloaded? Print reverse sides now?',
+            )
+          )
+            return;
+          if (
+            a === 'remove' &&
+            !confirm(
+              'Delete this history entry and its retained printer files?',
             )
           )
             return;
           await api('/job', { op: a, id });
+          if (
+            a === 'remove' &&
+            data.jobs.find((j) => j.id === id)?.doc === preview?.id
+          )
+            invalidate();
           await refresh();
         }
       });
     };
     for (const k of ['hours', 'paper', 'ink', 'seconds'])
       $('[name=' + k + ']').value = data.settings[k];
+    const cleanup = dispose;
+    dispose = () => {
+      cleanup();
+      for (const doc of [
+        ...files,
+        preview?.sources ? preview : null,
+        testPreview,
+      ])
+        if (doc) discard(doc).catch(() => {});
+    };
     choose(selected, {});
     dashboard();
     timer = setInterval(() => {
