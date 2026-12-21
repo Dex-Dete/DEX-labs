@@ -13,6 +13,7 @@
 //    (server-side, via lastAcknowledgedUpdateVersion) that this version
 //    has already been acknowledged so it doesn't nag on every visit.
 const express = require('express');
+const path = require('path');
 const config = require('../lib/config-store');
 const registry = require('../lib/subsystems-registry');
 const VERSION = require('../package.json').version;
@@ -28,7 +29,7 @@ function publicSettings() {
   return {
     setupComplete: !!cfg.setupComplete,
     airdropMaxUsageGB: cfg.airdropMaxUsageGB,
-    airdropSaveLocation: cfg.airdropSaveLocation || '',
+    airdropSaveLocation: path.isAbsolute(cfg.airdropSaveLocation || '') ? cfg.airdropSaveLocation : '',
     // v1.5.0: AirDrop page style ('classic' | 'apple') + whether new
     // clips auto-copy to the PC's clipboard.
     airdropStyle: cfg.airdropStyle === 'apple' ? 'apple' : 'classic',
@@ -207,6 +208,9 @@ router.put('/', (req, res) => {
   // actually creatable/writable before accepting it - same reasoning as
   // the fallback already built into airdrop-store.js's getFilesDir(),
   // just surfaced as a clear error here instead of a silent fallback.
+  if (location && !path.isAbsolute(location)) {
+    return res.status(400).json({ error: 'Use an absolute path on this server or leave it blank.' });
+  }
   if (location) {
     const fs = require('fs');
     try {
@@ -244,10 +248,16 @@ router.put('/', (req, res) => {
 // without touching this file.
 router.get('/subsystems', (req, res) => {
   const cfg = config.get();
+  const ids = registry.ids();
+  const hidden = Array.isArray(cfg.hiddenSubsystems) ? cfg.hiddenSubsystems : [];
+  const hiddenSubsystems = ids.filter(id => hidden.includes(id));
+  // Old preferences may leave only a retired tab visible. Keep the file intact.
+  if (hiddenSubsystems.length === ids.length) hiddenSubsystems.shift();
+  const visible = ids.filter(id => !hiddenSubsystems.includes(id));
+  const preferred = cfg.defaultLandingSubsystem;
   res.json({
-    subsystems: registry.all(),
-    hiddenSubsystems: cfg.hiddenSubsystems || [],
-    defaultLandingSubsystem: cfg.defaultLandingSubsystem || 'lessons',
+    subsystems: registry.all(), hiddenSubsystems,
+    defaultLandingSubsystem: visible.includes(preferred) ? preferred : visible[0],
   });
 });
 
@@ -262,7 +272,7 @@ router.put('/subsystems', (req, res) => {
   // id, rather than erroring - keeps this forgiving of stale ids from an
   // older registry (e.g. a subsystem that got removed) instead of
   // blocking the whole save over it.
-  const cleanedHidden = hiddenSubsystems.filter((id) => validIds.includes(id));
+  const cleanedHidden = validIds.filter((id) => hiddenSubsystems.includes(id));
 
   // Guard: never allow hiding every single subsystem - the user needs
   // somewhere to land. (Settings is always reachable regardless, but
@@ -306,6 +316,7 @@ async function fetchLatestRelease() {
   }
   const url = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
   const resp = await fetch(url, {
+    signal: AbortSignal.timeout(5000),
     headers: { 'User-Agent': 'DEX-Labs-App', Accept: 'application/vnd.github+json' },
   });
   if (!resp.ok) throw new Error(`GitHub API returned ${resp.status}`);

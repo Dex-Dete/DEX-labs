@@ -20,13 +20,13 @@ function handleError(res, err, fallbackStatus = 400) {
   res.status(fallbackStatus).json({ error: (err && err.message) || 'Something went wrong' });
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const { isCalendarDate } = require('../lib/calendar');
 
 // Empty string and undefined both mean "no date"; anything else must be
 // a real YYYY-MM-DD.
 function cleanDate(raw) {
   if (raw === undefined || raw === null || raw === '') return null;
-  if (typeof raw !== 'string' || !DATE_RE.test(raw)) throw new Error('dueDate must be a date like 2026-08-10 (or empty for no date).');
+  if (!isCalendarDate(raw)) throw new Error('dueDate must be a date like 2026-08-10 (or empty for no date).');
   return raw;
 }
 

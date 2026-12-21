@@ -221,39 +221,9 @@ if (-not (Test-Path $IconPath)) {
   try { New-DexTrayIcon -Path $IconPath } catch { Write-DexLog "Could not generate tray icon: $_" }
 }
 
-# ---------- kill anything already running (port + name-scoped) ----------
-# This is the "kill node" behavior explicitly wanted for BOTH startup and
-# exit: never leaves a stale/duplicate server process behind. Scoped to
-# (a) whatever port is currently configured, and (b) node processes whose
-# command line mentions server.js - deliberately NOT a blanket
-# `taskkill /IM node.exe`, which would also kill unrelated Node
-# applications the user might have running for other things.
-function Clear-DexNodeProcess {
-  $cfg = Get-DexConfig
-  $port = $cfg.port
-  try {
-    $lines = netstat -ano | Select-String ":$port " | Select-String "LISTENING"
-    foreach ($line in $lines) {
-      $parts = ($line.ToString() -split '\s+') | Where-Object { $_ -ne '' }
-      Stop-Process -Id $parts[-1] -Force -ErrorAction SilentlyContinue
-    }
-  } catch {}
-  try {
-    Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-      Where-Object { $_.CommandLine -like '*server.js*' } |
-      ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  } catch {}
-  Start-Sleep -Milliseconds 300 # give the OS a moment to actually release the port
-}
-
-function Clear-DuplicateTrayInstances {
-  try {
-    $myPid = $PID
-    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
-      Where-Object { $_.CommandLine -like '*tray.ps1*' -and $_.ProcessId -ne $myPid } |
-      ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  } catch {}
-}
+# Scope shutdown to this directory, including paths with spaces.
+function Clear-DexNodeProcess { & (Join-Path $AppRoot "stop-managed.ps1") -Target Server }
+function Clear-DuplicateTrayInstances { & (Join-Path $AppRoot "stop-managed.ps1") -Target Tray }
 
 # ---------- server child process management ----------
 $script:ServerProcess = $null
@@ -267,7 +237,7 @@ function Start-DexServer {
 
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = "node"
-  $psi.Arguments = "server.js"
+  $psi.Arguments = '"' + (Join-Path $AppRoot "server.js") + '"'
   $psi.WorkingDirectory = $AppRoot
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
@@ -341,71 +311,7 @@ function Get-DexLandingPagePort {
   return 80
 }
 
-# Same "kill anything already on this port, PID-4-safe" shape as
-# Clear-DexNodeProcess above, but scoped to the Landing Page's own port
-# instead of the main app's. PID 4 ("System") means Windows' own
-# http.sys has the port reserved (usually IIS/"World Wide Web
-# Publishing Service") - not a stray copy of this app, and not a real
-# process that can/should be killed.
-function Clear-DexLandingPageProcess {
-  $port = Get-DexLandingPagePort
-  try {
-    $lines = netstat -ano | Select-String ":$port " | Select-String "LISTENING"
-    foreach ($line in $lines) {
-      $parts = ($line.ToString() -split '\s+') | Where-Object { $_ -ne '' }
-      $procId = $parts[-1]
-      if ($procId -ne '4') { Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue }
-    }
-  } catch {}
-  Start-Sleep -Milliseconds 300
-}
-
-# One-time-per-process-start check: is the Landing Page's firewall rule
-# already there? If so, do nothing at all - no prompt, no elevation,
-# completely silent (this is the common case for anyone who already ran
-# v1.1.3's install-landing.bat, or has been through this once before on
-# v1.1.4). If it's genuinely missing (a brand new install, or someone
-# jumping straight from an old pre-1.1.3 version), request admin rights
-# JUST for the one netsh command that adds it - explicit ask: "dex labs
-# ask admin permission for it [...] if you need admin permission ask for
-# it from the user when needed". This spawns a tiny separate elevated
-# process for that single command (via the standard, known-working
-# `Start-Process -Verb RunAs` self-elevation idiom) rather than
-# re-launching the whole tray elevated - the tray itself keeps running
-# at normal/non-admin privilege the entire time, only that one command
-# runs elevated, briefly, in its own process.
-#
-# Deliberately only called from Start-DexLandingPage's normal startup
-# path (tray launch, post-update restart, Settings toggle) - NEVER from
-# the watchdog's crash-restart check or the silent background
-# auto-update timer, so this can never surprise someone with a UAC
-# prompt while they're not at the PC. Startup/update moments are always
-# tied to an active, present user session (someone just logged in,
-# clicked a shortcut, or is watching an interactive update dialog).
-function Ensure-DexLandingPageFirewall {
-  param([int]$Port)
-  try {
-    $existing = netsh advfirewall firewall show rule name="DexLabsLandingPage80" 2>$null
-    if ($LASTEXITCODE -eq 0 -and $existing) {
-      return # already set up - nothing to do, nothing to ask
-    }
-  } catch {}
-
-  Write-DexLog "Landing Page firewall rule not found - requesting admin permission to add it (port $Port)."
-  try {
-    # No embedded quotes in this arguments string at all (the rule name
-    # has no spaces, so none are needed) - deliberately sidesteps the
-    # "Start-Process -ArgumentList mangles manually-embedded quotes"
-    # class of bug documented in PROJECT_BRIEFING.md (that one was
-    # triggered by a path containing a space; this has no paths and no
-    # quotes to mangle in the first place).
-    $netshArgs = "advfirewall firewall add rule name=DexLabsLandingPage80 dir=in action=allow protocol=TCP localport=$Port"
-    Start-Process -FilePath "netsh.exe" -ArgumentList $netshArgs -Verb RunAs -WindowStyle Hidden -Wait
-    Write-DexLog "Landing Page firewall rule added (or the user declined the permission prompt)."
-  } catch {
-    Write-DexLog "[WARNING] Could not add the Landing Page firewall rule (user may have declined the permission prompt, or something else went wrong): $_. The Landing Page will still work for devices already trusted/on this PC, but other devices on the WiFi may not be able to reach it until this is granted - toggle Landing Page off then on again from the tray menu to retry."
-  }
-}
+function Clear-DexLandingPageProcess { & (Join-Path $AppRoot "stop-managed.ps1") -Target Landing }
 
 $script:LandingPageProcess = $null
 $script:LandingPageOutputSubs = @()
@@ -425,11 +331,10 @@ function Start-DexLandingPage {
 
   Clear-DexLandingPageProcess
   $port = Get-DexLandingPagePort
-  Ensure-DexLandingPageFirewall -Port $port
 
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = "node"
-  $psi.Arguments = "server.js"
+  $psi.Arguments = '"' + $landingPageScript + '"'
   $psi.WorkingDirectory = $landingPageRoot
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
@@ -791,23 +696,6 @@ function Install-DexUpdateFromDownloadedZip {
   )
   Write-DexLog "=== Applying update: -> v$NewVer ==="
 
-  # v1.2.0: one on-demand backup to BOTH configured targets (disk is
-  # mandatory so this always at least does that; Drive only if linked),
-  # in addition to (not instead of) apply-update.ps1's own existing
-  # backups/backup-<timestamp>/ snapshot a few lines down - belt and
-  # suspenders. Has to happen here, before Stop-DexServer, since it's
-  # the still-running server that actually knows how to reach Drive.
-  # Best-effort and never blocks the update: a slow/unreachable Drive
-  # shouldn't hold up installing an update that's otherwise ready to go,
-  # and apply-update.ps1's own snapshot covers this same moment anyway.
-  try {
-    Write-DexLog "Pre-update backup: requesting a fresh disk/Drive backup before stopping the server..."
-    $backupResult = Invoke-RestMethod -Uri "http://localhost:$($script:CurrentPort)/api/backup/run-now" -Method Post -TimeoutSec 25
-    Write-DexLog "Pre-update backup result: disk ok=$($backupResult.disk.ok) drive ok=$($backupResult.drive.ok) skipped=$($backupResult.drive.skipped)"
-  } catch {
-    Write-DexLog "[WARNING] Pre-update backup request failed/timed out (continuing with the update anyway - apply-update.ps1's own backup snapshot still runs next): $_"
-  }
-
   Stop-DexServer
   Stop-DexLandingPage
 
@@ -1051,7 +939,7 @@ $menuUpdateAuto.Add_Click({
   }
 
   $confirm = [System.Windows.Forms.MessageBox]::Show(
-    "DEX Labs has released v$($info.newVer) - you have v$currentVer, so it's time to update.`n`nDownload and install it now?`n`nYour lessons, tutes, AirDrop files, schedule, timers, and settings will be backed up automatically before anything changes. The server will restart when it's done.",
+    "DEX Labs has released v$($info.newVer) - you have v$currentVer, so it's time to update.`n`nDownload and install it now?`n`nYour lessons, tutes, AirDrop files, timers, and settings will be backed up automatically before anything changes. The server will restart when it's done.",
     "Update available", [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question
   )
   if ($confirm -ne [System.Windows.Forms.DialogResult]::Yes) {
@@ -1161,7 +1049,7 @@ $menuUpdateManual.Add_Click({
   }
 
   $confirm = [System.Windows.Forms.MessageBox]::Show(
-    "Update from v$currentVer to v$newVer?`n`nYour lessons, tutes, AirDrop files, schedule, timers, and settings will be backed up automatically before anything changes. The server will restart when it's done.",
+    "Update from v$currentVer to v$newVer?`n`nYour lessons, tutes, AirDrop files, timers, and settings will be backed up automatically before anything changes. The server will restart when it's done.",
     "Confirm update", [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question
   )
   if ($confirm -ne [System.Windows.Forms.DialogResult]::Yes) { return }
@@ -1182,23 +1070,6 @@ $menuUpdateManual.Add_Click({
       [System.Windows.Forms.MessageBox]::Show("DEX Labs can't install this update right now: $($idleCheckAgain.reason).`n`nTry again once that's done.", "Can't update yet", 0, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
       Write-DexLog "Manual (file) update: blocked right before install - $($idleCheckAgain.reason)"
       return
-    }
-
-    # v1.2.0: same on-demand disk+Drive backup as the shared
-    # Install-DexUpdateFromDownloadedZip function does for the other two
-    # update paths - see the comment there for the full reasoning. This
-    # path doesn't call that shared function (it can't - that function
-    # deletes the zip it's given afterward, which would be wrong here
-    # since this zip is a file the person picked themselves, not a throw-
-    # away download, so this path has always applied updates with its
-    # own inline copy of the stop/apply/start steps instead), so the
-    # same backup trigger needs repeating here rather than being shared.
-    try {
-      Write-DexLog "Pre-update backup: requesting a fresh disk/Drive backup before stopping the server..."
-      $backupResult = Invoke-RestMethod -Uri "http://localhost:$($script:CurrentPort)/api/backup/run-now" -Method Post -TimeoutSec 25
-      Write-DexLog "Pre-update backup result: disk ok=$($backupResult.disk.ok) drive ok=$($backupResult.drive.ok) skipped=$($backupResult.drive.skipped)"
-    } catch {
-      Write-DexLog "[WARNING] Pre-update backup request failed/timed out (continuing with the update anyway): $_"
     }
 
     Stop-DexServer
@@ -1240,15 +1111,7 @@ $menuSettings.Add_Click({
       Write-DexLog "=== Port changed: $($cfg.port) -> $newPort ==="
       Stop-DexServer
       Start-DexServer
-      # Best-effort firewall rule update - may silently no-op if this
-      # process isn't running elevated; that's OK, it just means the user
-      # may need to re-run install.bat as Administrator for the firewall
-      # to match.
-      try {
-        netsh advfirewall firewall delete rule name="LessonTracker3002" | Out-Null
-        netsh advfirewall firewall add rule name="LessonTracker3002" dir=in action=allow protocol=TCP localport=$newPort | Out-Null
-      } catch {}
-      [System.Windows.Forms.MessageBox]::Show("Port changed to $newPort and the server restarted. If other devices can't connect, you may need to re-run install.bat as Administrator so the firewall rule updates too.", "Settings saved", 0, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+      [System.Windows.Forms.MessageBox]::Show("Port changed to $newPort. Check private network access if other devices cannot connect.", "Settings saved", 0, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
     }
   }
 
@@ -1325,55 +1188,8 @@ $watchdogTimer.Interval = 5000
 $watchdogTimer.Add_Tick({ Invoke-DexWatchdogCheck; Invoke-DexLandingPageWatchdogCheck })
 $watchdogTimer.Start()
 
-# Safety net: make sure the server dies if the tray app is closed some
-# other way (log off, task manager kill of this process, etc.). Runs in
-# a detached engine-event scope that can't reliably see this script's own
-# functions/variables (the same reason the OutputDataReceived handler
-# above uses -MessageData instead of closures) - so this uses the same
-# pattern: pass what it needs in via -MessageData, read it back via
-# $Event.MessageData, self-contained rather than calling back into
-# Stop-DexServer.
 Register-EngineEvent PowerShell.Exiting -Action {
-  try {
-    $root = $Event.MessageData
-    $cfgPath = Join-Path $root "data\config.json"
-    $port = 3002
-    if (Test-Path $cfgPath) {
-      try { $port = [int]((Get-Content $cfgPath -Raw | ConvertFrom-Json).port) } catch {}
-    }
-    $lines = netstat -ano | Select-String ":$port " | Select-String "LISTENING"
-    foreach ($line in $lines) {
-      $parts = ($line.ToString() -split '\s+') | Where-Object { $_ -ne '' }
-      Stop-Process -Id $parts[-1] -Force -ErrorAction SilentlyContinue
-    }
-  } catch {}
-  # v1.1.4: same safety net, same self-contained reasoning, for the
-  # Landing Page's own port - PID 4 ("System") is skipped here too, same
-  # as everywhere else this project touches port 80 (see
-  # Clear-DexLandingPageProcess for why).
-  try {
-    $root = $Event.MessageData
-    $legacyPath = Join-Path $root "landing-page\data\landing-config.json"
-    $cfgPath = Join-Path $root "data\config.json"
-    $lpPort = 80
-    if (Test-Path $legacyPath) {
-      try {
-        $v = (Get-Content $legacyPath -Raw | ConvertFrom-Json).port
-        if ($v) { $lpPort = [int]$v }
-      } catch {}
-    } elseif (Test-Path $cfgPath) {
-      try {
-        $v = (Get-Content $cfgPath -Raw | ConvertFrom-Json).landingPagePort
-        if ($v) { $lpPort = [int]$v }
-      } catch {}
-    }
-    $lines = netstat -ano | Select-String ":$lpPort " | Select-String "LISTENING"
-    foreach ($line in $lines) {
-      $parts = ($line.ToString() -split '\s+') | Where-Object { $_ -ne '' }
-      $procId = $parts[-1]
-      if ($procId -ne '4') { Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue }
-    }
-  } catch {}
+  & (Join-Path $Event.MessageData "stop-managed.ps1") -Target BothServers
 } -MessageData $AppRoot | Out-Null
 
 [System.Windows.Forms.Application]::Run()

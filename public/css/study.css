@@ -633,3 +633,8 @@ html[data-theme="dark"] {
   .study-ring-wrap { width: 180px; height: 180px; }
   .study-bar-label { width: 80px; font-size: 0.78rem; }
 }
+
+.study-presets { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
+.study-presets .btn { padding: 8px 12px; font-size: .9rem; }
+.study-focus [role="status"]:empty { display: none; }
+.study-ring-time { font-variant-numeric: tabular-nums; }

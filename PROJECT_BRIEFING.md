@@ -5,6 +5,19 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.8.0 (for future sessions)
+
+Run node scripts/package-release.js from a committed tree. CI unpacks the ZIP on Windows and the tarball on Linux. Keep a single ZIP with package.json at its root for the tray updater.
+Study session controls send sessionId. The minutes object applies only at start. Save as default explicitly updates shared settings. Paused countdowns persist remainingMs and a null expiresAt. Resume or remove paused timers before downgrading to older versions.
+
+## v1.7.1 (for future sessions)
+
+Site settings lives at /#/settings. Keep first-run AirDrop setup and section-specific retries. Update the browser asset versions in public/index.html and the shell cache in public/sw.js with release versions.
+
+## v1.7.0 (for future sessions)
+
+The root is shared between Linux and Windows. The current registry contains six tools. Preserve YouTube lesson import and dated tasks. CCTV, downloading videos, Daily Schedule and the former backup service have been retired. Preserve old records privately. Pre-update snapshots remain separate from the planned replacement backup service. Treat the older sections below as historical notes. Run the cross-platform suite and verify both release packages before publishing a milestone.
+
 ## v1.6.4 (for future sessions)
 
 This version includes:

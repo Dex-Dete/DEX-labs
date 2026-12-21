@@ -127,29 +127,45 @@ router.delete('/files/:id', async (req, res) => {
 
 // v1.5.0: after a new clip arrives, put it straight onto the clipboard
 // of the PC running DEX Labs (the "client that is running DEX Labs" in
-// the brief). Windows-only (Set-Clipboard is PowerShell) and gated
-// behind the airdropAutoCopy setting - the text is staged to a temp
-// file and read back by PowerShell, so no amount of quoting/escaping
-// in the text can ever break the command line.
+// the brief). Windows uses a file to avoid shell interpolation.
+// Linux sends the text directly over stdin to the desktop clipboard.
 function copyClipToPcClipboard(text) {
-  if (process.platform !== 'win32') return;
+  if (process.platform !== 'win32' && process.platform !== 'linux') return;
   const cfg = config.get();
   if (cfg.airdropAutoCopy === false) return;
-  const tmpFile = path.join(os.tmpdir(), `dexclip_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.txt`);
-  try {
-    fs.writeFileSync(tmpFile, text, 'utf-8');
-  } catch (e) {
-    console.error('[airdrop-clips] could not stage clip for PC clipboard:', e.message);
+  if (process.platform === 'win32') {
+    const tmpFile = path.join(os.tmpdir(), `dexclip_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.txt`);
+    try {
+      fs.writeFileSync(tmpFile, text, { flag: 'wx', mode: 0o600 });
+    } catch (e) {
+      console.error('[airdrop-clips] could not stage clip for PC clipboard:', e.message);
+      return;
+    }
+    const cleanup = () => { try { fs.unlinkSync(tmpFile); } catch (e) { /* already gone */ } };
+    const ps = spawn('powershell.exe', [
+      '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-Command',
+      `$t = [System.IO.File]::ReadAllText('${tmpFile.replace(/'/g, "''")}', [System.Text.Encoding]::UTF8); Set-Clipboard -Value $t`,
+    ], { stdio: 'ignore', windowsHide: true });
+    ps.on('exit', cleanup);
+    ps.on('error', (e) => { console.error('[airdrop-clips] PC clipboard copy failed:', e.message); cleanup(); });
     return;
   }
-  const ps = spawn('powershell.exe', [
-    '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-Command',
-    `$t = [System.IO.File]::ReadAllText('${tmpFile.replace(/'/g, "''")}', [System.Text.Encoding]::UTF8); Set-Clipboard -Value $t`,
-  ], { stdio: 'ignore', windowsHide: true });
-  ps.on('exit', () => {
-    try { fs.unlinkSync(tmpFile); } catch (e) { /* already gone */ }
-  });
-  ps.on('error', (e) => console.error('[airdrop-clips] PC clipboard copy failed:', e.message));
+
+  const attempts = [
+    ['wl-copy', []],
+    ['xclip', ['-selection', 'clipboard']],
+    ['xsel', ['--clipboard', '--input']],
+  ];
+  function tryNext(i) {
+    if (i === attempts.length) return;
+    const [cmd, args] = attempts[i];
+    const child = spawn(cmd, args, { stdio: ['pipe', 'ignore', 'ignore'] });
+    child.on('error', () => {}); // A failed spawn also emits close.
+    child.on('close', code => { if (code !== 0) tryNext(i + 1); });
+    child.stdin.on('error', () => {}); // Tool exited before reading input.
+    child.stdin.end(text);
+  }
+  tryNext(0);
 }
 
 router.get('/clips', async (req, res) => {

@@ -86,7 +86,7 @@ function readOwnPort() {
   } catch (e) { /* main config not there/readable/no override set - 80 default is fine */ }
   return 80;
 }
-const PORT = readOwnPort();
+const PORT = process.env.DEX_LANDING_PORT || readOwnPort();
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -225,33 +225,14 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.on('error', (err) => {
-  if (err.code === 'EADDRINUSE') {
-    console.error(`
-[FATAL] Port ${PORT} is already in use - the Landing Page can't start.
-This is almost always ONE of these:
-  - Another copy of this same Landing Page is already running (check
-    the system tray / Task Manager for a stray node.exe, or just
-    restart your PC).
-  - Windows' own IIS / "World Wide Web Publishing Service" - common on
-    Windows editions that include IIS, even if you never turned it on
-    deliberately. Check: open Services (services.msc), look for "World
-    Wide Web Publishing Service", stop AND disable it if you don't need
-    IIS for anything else.
-  - Another app that happens to use port 80 (some VPN clients, Docker
-    Desktop, Skype in old versions, IIS Express, some antivirus web
-    filters).
-Run "netstat -ano | findstr :${PORT}" in Command Prompt to see the PID
-using the port, then Task Manager -> Details tab -> find that PID -> see
-what it is. See landing-page/README.md for the full walkthrough,
-including the PID-4-is-not-a-real-process case.
-`);
-  } else {
-    console.error('[FATAL] Landing Page failed to start:', err && err.stack || err);
-  }
-});
+module.exports = server;
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`DEX Labs Landing Page running: http://localhost${PORT === 80 ? '' : ':' + PORT}/`);
-  console.log('On your WiFi/LAN, anyone can open this page at your IP with NO port needed (if PORT is 80).');
-});
+if (require.main === module) {
+  server.on('error', (err) => {
+    console.error('[FATAL] Landing Page failed to start:', err);
+    process.exitCode = 1;
+  });
+  server.listen(PORT, process.env.DEX_HOST || '0.0.0.0', () => {
+    console.log(`DEX Labs Landing Page running on port ${PORT}`);
+  });
+}

@@ -1,39 +1,11 @@
-// Log anything that would otherwise crash the process silently in the
-// background (run-hidden.vbs redirects console output to logs.txt) -
-// without this, a startup failure just looks like "nothing works" with
-// zero clue why.
-process.on('uncaughtException', (err) => {
-  console.error('[FATAL] Uncaught exception:', err && err.stack || err);
-});
-process.on('unhandledRejection', (err) => {
-  console.error('[FATAL] Unhandled promise rejection:', err && err.stack || err);
-});
-
-const fs = require('fs');
 const express = require('express');
 const path = require('path');
 const os = require('os');
 
-// v1.2.0: captured HERE, before any lib/*-store.js is required below -
-// every store in this project auto-creates its own default data/*.json
-// the moment it's require()'d if that file doesn't exist yet (see e.g.
-// lib/config-store.js), so this is the one and only point in the whole
-// process's life where "does data/ actually have anything in it" still
-// means what it sounds like: a truly fresh install, or DEX Labs having
-// been deleted and reinstalled. backup-store.js's maybeRestoreFromDrive()
-// (called after the server is listening, further down) uses this to
-// decide whether pulling a backup down from Google Drive is safe - it's
-// only ever allowed to run once, using the value computed right here.
-const DATA_DIR_FOR_BOOT_CHECK = path.join(__dirname, 'data');
-const dataDirWasEmptyAtBoot = !fs.existsSync(DATA_DIR_FOR_BOOT_CHECK)
-  || fs.readdirSync(DATA_DIR_FOR_BOOT_CHECK).filter((f) => f.endsWith('.json')).length === 0;
-
 const airdropStore = require('./lib/airdrop-store');
 const clipsStore = require('./lib/clips-store');
 const timersStore = require('./lib/timers-store');
-const ytdownloadStore = require('./lib/ytdownload-store');
 const studyStore = require('./lib/study-store');
-const backupStore = require('./lib/backup-store');
 const config = require('./lib/config-store');
 const VERSION = require('./package.json').version;
 
@@ -105,15 +77,6 @@ try {
 }
 
 try {
-  const scheduleRouter = require('./routes/schedule');
-  app.use('/api/schedule', scheduleRouter);
-  console.log('[OK] Daily Schedule routes loaded.');
-} catch (err) {
-  console.error('[ERROR] Daily Schedule routes failed to load - that feature will be unavailable:', err && err.stack || err);
-  app.use('/api/schedule', (req, res) => res.status(500).json({ error: 'Daily Schedule failed to start. Check logs.txt.' }));
-}
-
-try {
   // Clock subsystem - Timer, Alarm, and (v1.1.1) Stopwatch menus, all
   // mounted from this one router file (routes/timers.js). Route/id
   // stays '/api/timers' on purpose - never renamed once shipped.
@@ -163,19 +126,6 @@ try {
 }
 
 try {
-  // v1.6.0: CCTV subsystem - finds the on-LAN Hikvision DVR and streams
-  // its cameras' live feed (MJPEG over the bundled ffmpeg) with no login
-  // on this site. Own store (data/cctv.json), own route file, same
-  // isolation pattern as every other subsystem.
-  const cctvRouter = require('./routes/cctv');
-  app.use('/api/cctv', cctvRouter);
-  console.log('[OK] CCTV routes loaded.');
-} catch (err) {
-  console.error('[ERROR] CCTV routes failed to load - that feature will be unavailable:', err && err.stack || err);
-  app.use('/api/cctv', (req, res) => res.status(500).json({ error: 'CCTV failed to start. Check logs.txt.' }));
-}
-
-try {
   const settingsRouter = require('./routes/settings');
   app.use('/api/settings', settingsRouter);
   console.log('[OK] Settings/update-notice routes loaded.');
@@ -197,27 +147,6 @@ try {
   app.use('/api/study', (req, res) => res.status(500).json({ error: 'Study failed to start. Check logs.txt.' }));
 }
 
-try {
-  const ytdownloadRouter = require('./routes/ytdownload');
-  app.use('/api/ytdownload', ytdownloadRouter);
-  console.log('[OK] YouTube Downloader routes loaded.');
-} catch (err) {
-  console.error('[ERROR] YouTube Downloader routes failed to load - that feature will be unavailable:', err && err.stack || err);
-  app.use('/api/ytdownload', (req, res) => res.status(500).json({ error: 'YouTube Downloader failed to start. Check logs.txt.' }));
-}
-
-try {
-  // v1.2.0 - disk + Google Drive backup. Not a "subsystem" with its own
-  // nav tab (see lib/subsystems-registry.js) - it's configured from the
-  // Settings page, same as AirDrop's settings.
-  const backupRouter = require('./routes/backup');
-  app.use('/api/backup', backupRouter);
-  console.log('[OK] Backup routes loaded.');
-} catch (err) {
-  console.error('[ERROR] Backup routes failed to load - that feature will be unavailable:', err && err.stack || err);
-  app.use('/api/backup', (req, res) => res.status(500).json({ error: 'Backup failed to start. Check logs.txt.' }));
-}
-
 // ---------- misc ----------
 app.get('/api/server-info', (req, res) => {
   const nets = os.networkInterfaces();
@@ -232,28 +161,16 @@ app.get('/api/server-info', (req, res) => {
 
 app.get('/health', (req, res) => res.send('ok'));
 
-// Used by the tray app's background auto-update timer to decide whether
-// it's safe to install an update right now - "only auto update when no
-// timer or any subsystem is running." Signals: uploads currently
-// mid-transfer (tracked above), timers currently running/ringing
-// (timersStore already tracks this via countActive() for its own
-// 10-active cap enforcement, reused here rather than duplicated), and
-// (v1.1.0 merge) YouTube downloads currently in flight - these are
-// server-driven child-process work, not a browser upload, so they don't
-// match the /upload(/|$) path pattern above and need their own signal
-// the same way timers do.
+// Defer automatic updates while uploads, timers or focus sessions are active.
 app.get('/api/busy', async (req, res) => {
   let timersActive = 0;
+  let runningStopwatches = 0;
   try {
     timersActive = await timersStore.countActive();
+    const watches = await require('./lib/stopwatch-store').listAll();
+    runningStopwatches = watches.filter(w => w.running).length;
   } catch (e) {
-    console.error('[busy-status] could not read timers state:', e && e.message);
-  }
-  let downloadsActive = 0;
-  try {
-    downloadsActive = await ytdownloadStore.countActive();
-  } catch (e) {
-    console.error('[busy-status] could not read YouTube Downloader state:', e && e.message);
+    return res.status(503).json({ busy: true, reasons: ['Clock state unavailable'] });
   }
   // v1.2.0: "no update while studying" - a study session (Stopwatch or
   // Pomodoro) currently running/paused-but-active counts as busy, same
@@ -281,108 +198,73 @@ app.get('/api/busy', async (req, res) => {
   } catch (e) {
     console.error('[busy-status] could not read Rec state:', e && e.message);
   }
+  let paper = false;
+  try {
+    paper = !!(await studyStore.getPaperActive());
+  } catch (err) {
+    return res.status(503).json({ busy: true, reasons: ['Study state unavailable'] });
+  }
   const reasons = [];
   if (activeUploads > 0) reasons.push(`${activeUploads} file upload${activeUploads === 1 ? '' : 's'} in progress`);
-  if (timersActive > 0) reasons.push(`${timersActive} timer${timersActive === 1 ? '' : 's'} running or ringing`);
-  if (downloadsActive > 0) reasons.push(`${downloadsActive} YouTube download${downloadsActive === 1 ? '' : 's'} in progress`);
+  if (timersActive > 0) reasons.push(`${timersActive} timer${timersActive === 1 ? '' : 's'} running, paused or ringing`);
+  if (runningStopwatches) reasons.push('a stopwatch is running');
+  if (paper) reasons.push('a paper timer is in progress');
   if (studying) reasons.push('a study session is in progress');
   if (recording) reasons.push('a Rec timer is in progress');
-  res.json({ busy: reasons.length > 0, activeUploads, timersActive, downloadsActive, studying, recording, reasons });
+  res.json({ busy: reasons.length > 0, activeUploads, timersActive, studying, recording, paper, reasons });
 });
 
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`DEX Labs v${VERSION} running: http://localhost:${PORT}`);
-  console.log(`  Subsystems: Lesson Tracker, AirDrop, Daily Schedule, Clock, YouTube Downloader, Study, CCTV, Backup`);
-  const nets = os.networkInterfaces();
-  for (const name of Object.keys(nets)) {
-    for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal) {
-        console.log(`  On your WiFi/LAN:  http://${net.address}:${PORT}`);
+// Importing the app mounts routes without listening or launching maintenance jobs.
+module.exports = app;
+
+if (require.main === module) {
+  const host = process.env.DEX_HOST || '0.0.0.0';
+  const server = app.listen(PORT, host, () => {
+    console.log(`DEX Labs v${VERSION} running: http://localhost:${PORT}`);
+    const nets = host === '0.0.0.0' ? os.networkInterfaces() : {};
+    for (const name of Object.keys(nets)) {
+      for (const net of nets[name]) {
+        if (net.family === 'IPv4' && !net.internal) {
+          console.log(`  On your WiFi/LAN:  http://${net.address}:${PORT}`);
+        }
       }
     }
-  }
 
-  // v1.2.0: restore-from-Drive check, using the "was data/ empty"
-  // snapshot taken at the very top of this file (before any store could
-  // auto-create its own default file). Runs once, after the server is
-  // already listening, so it doesn't delay the port coming up - a fresh
-  // install/reinstall restoring from Drive is a nice-to-have speed-up,
-  // not something worth making the person wait on before the site loads
-  // at all. No-ops instantly (and harmlessly) if Drive isn't linked or
-  // local data already exists - see maybeRestoreFromDrive()'s own
-  // comment in lib/backup-store.js for the full reasoning.
-  backupStore.maybeRestoreFromDrive(dataDirWasEmptyAtBoot)
-    .then((result) => {
-      if (result && result.ok && result.filesRestored > 0) {
-        console.log(`[backup] Restored ${result.filesRestored} data file(s) from Google Drive (fresh install/reinstall detected).`);
-      }
-    })
-    .catch((e) => console.error('[backup] Startup Drive restore check failed:', e && e.message));
-});
+    startMaintenance();
+  });
+  server.on('error', (err) => {
+    console.error('[FATAL] Server failed to start:', err);
+    process.exitCode = 1;
+  });
 
-server.on('error', (err) => {
-  console.error('[FATAL] Server failed to start:', err && err.stack || err);
-  if (err && err.code === 'EADDRINUSE') {
-    console.error(`Port ${PORT} is already in use - is the server already running? Try stop.bat first.`);
-  }
-});
+  // Don't let Node's default timeouts cut off very large (multi-GB) uploads
+  // on a slow LAN/WiFi connection.
+  server.requestTimeout = 0;
+  server.headersTimeout = 0;
+  server.timeout = 0;
+}
 
-// Don't let Node's default timeouts cut off very large (multi-GB) uploads
-// on a slow LAN/WiFi connection.
-server.requestTimeout = 0;
-server.headersTimeout = 0;
-server.timeout = 0;
+function startMaintenance() {
+  // AirDrop files self-destruct after 1 hour. Sweep for expired ones once a
+  // minute, and once right at startup in case the server was off when some
+  // expired.
+  airdropStore.cleanupExpired().catch((e) => console.error('AirDrop startup cleanup error:', e));
+  setInterval(() => {
+    airdropStore.cleanupExpired().catch((e) => console.error('AirDrop cleanup error:', e));
+  }, 60 * 1000).unref();
 
-// AirDrop files self-destruct after 1 hour. Sweep for expired ones once a
-// minute, and once right at startup in case the server was off when some
-// expired.
-airdropStore.cleanupExpired().catch((e) => console.error('AirDrop startup cleanup error:', e));
-setInterval(() => {
-  airdropStore.cleanupExpired().catch((e) => console.error('AirDrop cleanup error:', e));
-}, 60 * 1000).unref();
+  // v1.5.0: AirDrop clipboard clips self-destruct after 30 minutes - swept
+  // in the same once-a-minute pass as the AirDrop files (see
+  // lib/clips-store.js).
+  clipsStore.cleanupExpired().catch((e) => console.error('Clips startup cleanup error:', e));
+  setInterval(() => {
+    clipsStore.cleanupExpired().catch((e) => console.error('Clips cleanup error:', e));
+  }, 60 * 1000).unref();
 
-// v1.5.0: AirDrop clipboard clips self-destruct after 30 minutes - swept
-// in the same once-a-minute pass as the AirDrop files (see
-// lib/clips-store.js).
-clipsStore.cleanupExpired().catch((e) => console.error('Clips startup cleanup error:', e));
-setInterval(() => {
-  clipsStore.cleanupExpired().catch((e) => console.error('Clips cleanup error:', e));
-}, 60 * 1000).unref();
-
-// Timers/alarms are server-authoritative - check every second for any
-// that just expired (triggers the loud server-side beep) or are still
-// ringing (keeps re-beeping until dismissed).
-setInterval(() => {
-  timersStore.tick().catch((e) => console.error('Timers tick error:', e));
-}, 1000).unref();
-
-// YouTube Downloader: make sure yt-dlp/ffmpeg are set up in the
-// background right away (so the first real visit to the page isn't the
-// one waiting on a multi-minute ffmpeg download), keep checking yt-dlp
-// for updates periodically (YouTube breaks it often - see
-// PROJECT_BRIEFING), and sweep old finished downloads nobody grabbed.
-ytdownloadStore.ensureTools().catch((e) => console.error('[ytdownload] initial tool setup failed (will retry when the page is used):', e.message));
-setInterval(() => {
-  ytdownloadStore.maybeSelfUpdateYtdlp().catch((e) => console.error('[ytdownload] self-update check error:', e));
-}, 30 * 60 * 1000).unref();
-setInterval(() => {
-  ytdownloadStore.cleanupOldFiles().catch((e) => console.error('[ytdownload] cleanup error:', e));
-}, 60 * 60 * 1000).unref();
-
-// v1.2.0: disk backup every 3 minutes, Google Drive backup every 30 -
-// both are safe, cheap no-ops when not configured/linked (see
-// lib/backup-store.js), so these timers can just always run rather than
-// needing to know here whether either target is actually set up. Also
-// run each once immediately at startup (same "don't make the person
-// wait a full cycle to find out it works" reasoning as AirDrop's cleanup
-// and the YouTube Downloader's tool setup above) - harmless if nothing
-// is configured yet.
-backupStore.runDiskBackup().catch((e) => console.error('[backup] initial disk backup error:', e && e.message));
-setInterval(() => {
-  backupStore.runDiskBackup().catch((e) => console.error('[backup] disk backup error:', e && e.message));
-}, 3 * 60 * 1000).unref();
-
-backupStore.runDriveBackup().catch((e) => console.error('[backup] initial Drive backup error:', e && e.message));
-setInterval(() => {
-  backupStore.runDriveBackup().catch((e) => console.error('[backup] Drive backup error:', e && e.message));
-}, 30 * 60 * 1000).unref();
+  // Timers/alarms are server-authoritative - check every second for any
+  // that just expired (triggers the loud server-side beep) or are still
+  // ringing (keeps re-beeping until dismissed).
+  setInterval(() => {
+    timersStore.tick().catch((e) => console.error('Timers tick error:', e));
+  }, 1000).unref();
+}

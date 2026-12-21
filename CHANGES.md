@@ -1,3 +1,27 @@
+# DEX Labs v1.8.0 - Changes
+
+- Study adds focus and break presets, one-off Pomodoro durations and a live next-phase preview. Timer controls keep keyboard focus during refreshes.
+- Study, Rec and Paper reject stale actions from another device. Session writes preserve the last committed state on failure.
+- Clock adds countdown presets and persistent pause and resume. Dismissed cards disappear immediately. Stopwatch lap numbers continue past 50.
+- Clock, Study and To-Do reject impossible calendar dates. Running stopwatches defer updates.
+- CI installs and tests the packaged app on Windows and Linux.
+
+# DEX Labs v1.7.1 - Changes
+
+- Site settings now has independent Appearance, Navigation, AirDrop and Standby sections, with mobile controls and retry buttons.
+- Versioned browser assets prevent old Settings code from requesting retired services after an upgrade.
+- Navigation and theme changes apply immediately. Each section keeps its own unsaved edits while switching sections.
+
+# DEX Labs v1.7.0 - Changes
+
+- Unified Windows and Linux application sources and locked dependencies.
+- Removed CCTV, YouTube Downloader, Daily Schedule and the old disk and Google Drive backup system. Existing records remain on disk. Lesson playlists and dated tasks remain available.
+- Removed the backup setup requirement. Restored navigation for preferences pointing at a retired tool.
+- Combined live study indicators into one request, paused header polling in hidden tabs and reduced unnecessary disk writes.
+- Fixed fresh lesson databases, Linux handling of Windows-style AirDrop paths and update checks during timed papers.
+- Scoped launcher shutdown to this installation. Installers leave firewall policy alone.
+- Added Windows and Linux CI tests. Keep a separate private data copy before upgrading.
+
 # DEX Labs v1.6.4 - Changes
 
 **1. CCTV stream keep-alive:** Added 3-second keep-alive ping while CCTV tab is visible to prevent stream timeout after 4 minutes of viewing multiple cameras.

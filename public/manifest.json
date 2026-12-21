@@ -1,7 +1,7 @@
 {
   "name": "DEX Labs",
   "short_name": "DEX Labs",
-  "description": "DEX Labs - lessons, AirDrop, schedules, timers, Study, To-Do, CCTV and more, on your home network.",
+  "description": "DEX Labs - lessons, AirDrop, Clock, Study, To-Do and Standby Mode, on your home network.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

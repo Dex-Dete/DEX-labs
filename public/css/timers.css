@@ -310,3 +310,9 @@ html[data-theme="dark"] {
   .event-add-form input[type="text"], .event-add-form input[type="date"] { flex-basis: 100%; }
   .event-card { flex-wrap: wrap; }
 }
+
+.timer-presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.timer-presets .btn, .timer-toggle { padding: 8px 12px; font-size: .9rem; }
+.timer-toggle { margin-top: 10px; }
+.timer-card[data-status="paused"] .timer-ring-progress { stroke: var(--ink-soft); }
+.timer-label { overflow-wrap: anywhere; max-width: 100%; }

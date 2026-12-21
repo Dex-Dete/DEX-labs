@@ -1,7 +1,7 @@
 // To-Do subsystem - v1.4.0. Registered as an ordinary subsystem tab
 // (lib/subsystems-registry.js id 'todos'), uses the generic
 // window.DexSubsystems fallback in app.js's route(), same as sbm.js/
-// ytdownload.js. Fully self-contained: own api/toast helpers, own
+// sbm.js. Fully self-contained: own api/toast helpers, own
 // state, no references to other subsystems' code.
 //
 // The brief's core asks, all in one page:

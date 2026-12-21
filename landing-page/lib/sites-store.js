@@ -14,6 +14,7 @@ const path = require('path');
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DB_PATH = path.join(DATA_DIR, 'sites.json');
 
+const SITE_NOTE = 'Lesson Tracker, AirDrop, Clock, Study, Standby Mode and To-Do';
 const MAX_SITES = 40; // generous - this is a home LAN site list, not a directory service
 
 // One-time seed: pre-fill the list with an entry for DEX Labs itself,
@@ -37,7 +38,7 @@ function seedDexLabsEntry() {
     name: 'DEX Labs',
     port,
     path: '/',
-    note: 'Lesson Tracker, AirDrop, Daily Schedule, Clock, YouTube Downloader',
+    note: SITE_NOTE,
     addedAt: new Date().toISOString(),
   };
 }
@@ -118,7 +119,9 @@ function normalizeInput(input) {
 
 async function listAll() {
   const data = read();
-  return data.sites;
+  return data.sites.map(site => site.id === 'dex-labs' &&
+    site.note === 'Lesson Tracker, AirDrop, Daily Schedule, Clock, YouTube Downloader'
+    ? { ...site, note: SITE_NOTE } : site);
 }
 
 async function create(input) {
