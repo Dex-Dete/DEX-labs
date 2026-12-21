@@ -20,6 +20,11 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 require('./lib/access').install(app);
+let downloads;
+try {
+  downloads = require('./routes/downloads');
+  app.use('/api/downloads', downloads);
+} catch (e) { console.error('Download module unavailable', e.message); }
 const snapshots = require('./lib/snapshots');
 app.use('/api/snapshots', require('./routes/snapshots'));
 // NOTE: this used to cache static files (index.html, app.js, css) in the
@@ -207,6 +212,7 @@ app.get('/api/busy', async (req, res) => {
     return res.status(503).json({ busy: true, reasons: ['Study state unavailable'] });
   }
   const reasons = [];
+  if (downloads?.busy()) reasons.push('YouTube download in progress');
   if (snapshots.busy()) reasons.push('a backup is in progress');
   if (activeUploads > 0) reasons.push(`${activeUploads} file upload${activeUploads === 1 ? '' : 's'} in progress`);
   if (timersActive > 0) reasons.push(`${timersActive} timer${timersActive === 1 ? '' : 's'} running, paused or ringing`);

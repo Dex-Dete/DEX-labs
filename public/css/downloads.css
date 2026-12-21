@@ -1,0 +1,16 @@
+.dl-layout { display: grid; grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr); gap: 20px; align-items: start; }
+.dl form, .dl-library, #dl-jobs, .dl-job { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.dl label:not(.dl-check) { display: grid; gap: 6px; font-size: .88rem; font-weight: 600; min-width: 0; }
+.dl form label[hidden], .dl [role]:empty { display: none; }
+.dl .dl-check, .dl-progress, .dl-file { display: flex; align-items: center; gap: 8px; }
+.dl small { color: var(--ink-soft); line-height: 1.5; }
+.dl form button { padding: 13px; }
+.dl-job { gap: 9px; overflow-wrap: anywhere; }
+.dl-job strong { flex: 1; }
+.dl-state { padding: 5px 10px; font-size: .8rem; background: var(--wash); border-radius: 16px; text-transform: capitalize; }
+.dl-progress { font-size: .8rem; }
+.dl-progress progress { flex: 1; accent-color: var(--pl-green); min-width: 0; }
+.dl-file { justify-content: space-between; border-top: 1px solid var(--line); padding: 10px 0 4px; }
+.dl-file small { white-space: nowrap; }
+.dl-job [data-action=delete] { color: var(--pen); }
+@media (max-width: 840px) { .dl-layout { grid-template-columns: minmax(0,1fr); } }

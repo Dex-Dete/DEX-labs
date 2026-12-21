@@ -1,4 +1,4 @@
-# DEX Labs 1.11
+# DEX Labs 1.12
 
 DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js application serves the browser interface and API. An optional second service lists local websites.
 
@@ -10,7 +10,20 @@ DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js appl
 | Study | Time focus, recording and paper sessions, review statistics and use the calendar |
 | To-Do | Organize tasks with lists, priorities, due times, notes and checklists |
 | Calendar | Plan tasks and Clock events together by month, week or agenda |
+| YouTube Downloader | Queue videos, Shorts or playlists and save video or audio files |
 | Standby Mode | Display the clock, upcoming events, study activity and optional information panels |
+
+### YouTube Downloader
+
+On the server install a current [yt-dlp release](https://github.com/yt-dlp/yt-dlp/releases) with its JavaScript components, [FFmpeg and FFprobe](https://ffmpeg.org/download.html), and Node.js 22 or newer. Put the executables on PATH or put yt-dlp, ffmpeg and ffprobe in the app’s private `tools-youtube` directory (with .exe extensions on Windows). Restart DEX Labs after changing PATH. The release archives do not bundle these tools.
+
+Open **YouTube Downloader**, paste a link and choose a format. A playlist link selects the whole list. For a video with a list ID, tick **Download playlist** to include the list. Leave playlist positions empty for all items or enter a selection such as `1-4,8`. Choose MP4 or MKV with a height limit from 144p through 4320p, Best available, original audio or MP3. A limit does not upscale video. MP3 bitrate is an encoding target. Files depend on source availability and codec support.
+
+Use only for material you have permission to download. Public YouTube links only. No sign-in cookies, DRM removal or active livestream recording. The downloader uses IPv4 and processes one job at a time, with up to ten active and queued jobs. Progress shows the current stream. Keep more than 1 GiB free. Jobs stop after 24 hours or when the disk reserve is reached. After a restart choose Retry to continue interrupted work.
+
+Click a finished filename to save it on your device. Delete removes the job and its server files. Files stay under `downloads-youtube/dex-queue` outside the web root. Back them up separately if needed. Older downloader files remain separate.
+
+### Using the other tools
 
 Open **Site settings** via the gear in the menu or at `/#/settings`. Save each section separately. Menu labels apply to this browser. Appearance, tool visibility, home screen, AirDrop and Standby settings apply across devices. If one section fails to load, use **Try again** in that section.
 
@@ -62,7 +75,7 @@ Before upgrading, wait for active sessions and uploads to finish. Stop both serv
 
 The 1.7 release removes CCTV, YouTube Downloader, Daily Schedule and recurring disk and Google Drive backups. The app leaves their previous records and downloaded files in place. Protect old configuration files because they may contain credentials. Existing Drive copies remain on Drive. Revoke the old Drive authorization in your Google account if it is no longer needed. Version 1.9.2 removes cloud sync.
 
-Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_11_1.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
+Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_12_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
 
 ## Troubleshooting
 

@@ -1,3 +1,9 @@
+# DEX Labs v1.12.0 - Changes
+
+- Added an authenticated YouTube Downloader with video, Shorts, playlist and playlist range support. Choose MP4, MKV, MP3 or original audio.
+- See stream progress, cancel or retry jobs and save completed files from a browser. The queue processes one job at a time and protects a disk reserve.
+- Kept legacy downloads separate. Install yt-dlp, FFmpeg and FFprobe on the host as described in README.
+
 # DEX Labs v1.11.1 - Changes
 
 Standby server readings now fit a single card alongside the other panels. CPU, temperature, RAM, swap, process count and top app remain visible.

@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.12.0 (for future sessions)
+
+The new downloads module uses /api/downloads, lib/download-options.js and a private downloads-youtube/dex-queue directory. Keep the legacy lesson import helper and old downloaded files separate. Do not include local media or tools in release archives. Test the real yt-dlp and FFmpeg installation separately from the offline queue tests.
+
 ## v1.11.1 (for future sessions)
 
 Keep Server in one Standby grid cell. Test narrow cards with missing sensors and long app names.

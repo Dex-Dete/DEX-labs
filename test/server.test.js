@@ -126,7 +126,7 @@ test('retired endpoints are absent and stale navigation defaults recover', async
     await request('/api/' + route, 'GET', undefined, 404);
   }
   const config = require(path.join(app, 'lib/config-store.js'));
-  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar'];
+  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar', 'downloads'];
   config.set({ defaultLandingSubsystem: 'schedule', hiddenSubsystems: ['cctv', ...ids] });
   const nav = await request('/api/settings/subsystems');
   assert.deepEqual(nav.subsystems.map(s => s.id), ids);
@@ -429,6 +429,57 @@ test('Calendar edits Clock events without losing details or accepting reversed t
   assert.deepEqual(upcoming, { ...event, ...details, targetDate: '2099-01-02' });
   await request(url, 'DELETE');
   await request(url, 'PATCH', details, 404);
+});
+
+test('download options isolate YouTube IDs, playlist ranges and quality', async () => {
+  const {parse,argsFor} = require('../lib/download-options');
+  const input = {url:'https://youtu.be/abcdefghijk?list=PLabc&t=5',format:'mp4',quality:'720'};
+  assert.equal(parse(input).url, 'https://www.youtube.com/watch?v=abcdefghijk');
+  assert.ok(argsFor(parse(input)).includes('bv*[height<=720]+ba/b[height<=720]'));
+  const playlist = parse({...input,playlist:true,range:'1-3,5',format:'mp3',quality:'192'});
+  assert.equal(playlist.url,'https://www.youtube.com/playlist?list=PLabc');
+  for (const arg of ['--yes-playlist','1-3,5','192K','mp3']) assert.ok(argsFor(playlist).includes(arg));
+  assert.equal(parse({...input,url:'https://youtube.com/shorts/abcdefghijk'}).url,parse(input).url);
+  for (const patch of [{url:'https://example.org/watch?v=abcdefghijk'},{url:'file:///tmp/x'},
+    {url:'https://youtube.com.example.org/watch?v=abcdefghijk'}, {quality:'2000'},
+    {format:'bad'}, {playlist:true,range:'9-3'},{playlist:true,range:'1;2'}]) {
+    await request('/api/downloads','POST',{...input,...patch},400);
+  }
+});
+
+test('downloads queue, cancellation, authenticated retrieval and deletion', async t => {
+  const cp = require('node:child_process');
+  const { PassThrough } = require('node:stream');
+  const { EventEmitter } = require('node:events');
+  let worker, dest;
+  t.mock.method(cp, 'execFile', (cmd,args,opts,callback) => callback(null));
+  t.mock.method(cp, 'spawn', (cmd,args,opts) => {
+    assert.equal(args.at(-1),'https://www.youtube.com/watch?v=abcdefghijk');
+    dest = opts.cwd;
+    worker = Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough()});
+    return worker;
+  });
+  const api = '/api/downloads';
+  const input = {url:'https://youtu.be/abcdefghijk',format:'mp3',quality:'best'};
+  const first = await request(api,'POST', input,202);
+  const second = await request(api,'POST', input,202);
+  assert.ok((await request('/api/busy')).busy);
+  assert.equal((await request(api+'/'+second.id+'/cancel','POST')).state,'cancelled');
+  await request(api+'/'+first.id,'DELETE',undefined,409);
+  const file = path.join(dest,'Example.mp3');
+  fs.writeFileSync(file,'test audio');
+  worker.stdout.end('TITLE "Example"\nPROGRESS 90%\nFILE '+JSON.stringify(file)+'\n');
+  worker.stderr.end();
+  worker.emit('close',0);
+  const saved = (await request(api)).jobs.find(j=>j.id===first.id);
+  assert.equal(saved.state,'complete');
+  assert.equal(saved.files[0].name,'Example.mp3');
+  const url = api+'/'+first.id+'/files/';
+  assert.equal((await fetch(main+url+'0')).status,401);
+  assert.equal(await request(url+'0'),'test audio');
+  await request(url+'1','GET',undefined,404);
+  for (const j of [first,second]) await request(api+'/'+j.id,'DELETE');
+  assert.equal(fs.existsSync(dest),false);
 });
 
 test('password rotation and logout revoke remembered sessions on both servers', async () => {
