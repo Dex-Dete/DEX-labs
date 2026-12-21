@@ -428,6 +428,7 @@
           </div>
         </div>
         ${fileShare ? '<button class="drop-share">Share</button>' : ''}
+        ${window.DexPrint?.supports(f.originalName) ? '<button class="drop-print">Print</button>' : ''}
         <a class="dl" href="/api/airdrop/files/${f.id}/download" download>Download</a>
         <button class="del-btn" title="Delete now" data-id="${f.id}">✕</button>
       </div>
@@ -440,6 +441,7 @@
         else selected.delete(file.id);
         updateSelection();
       });
+      row.querySelector('.drop-print')?.addEventListener('click', () => window.DexPrint.open(file.id));
       row.querySelector('.drop-share')?.addEventListener('click', () => prepareShare([file]));
     });
     wrap.querySelectorAll('.del-btn').forEach((btn) => {

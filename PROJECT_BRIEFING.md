@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.14.0 (for future sessions)
+
+Printer uses a sandboxed Linux worker and the local USB G2010 CUPS queue. Keep the spooler separate from conversion. Never retry uncertain submissions automatically. Preserve data/private and the external worker dependencies. Do not run live print tests without user approval.
+
 ## v1.13.0 (for future sessions)
 
 AirDrop uses Web Share with a second tap after authenticated file preparation to retain iOS user activation. Preserve download and copy fallbacks. Keep the server network unchanged. No native receiver is installed.

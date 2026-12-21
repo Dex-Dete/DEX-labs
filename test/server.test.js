@@ -82,6 +82,18 @@ test('fresh subject lists, concurrent writes and multipart attachment round trip
   }
 });
 
+test('Printer requires the existing session and rejects unsafe uploads and missing AirDrop IDs', async () => {
+  for (const url of ['/api/printer', '/api/printer/document/x/pdf']) {
+    assert.equal((await fetch(main + url)).status, 401);
+  }
+  assert.ok((await request('/api/printer')).formats.includes('pdf'));
+  const form = new FormData();
+  form.append('file', new Blob(['test']), 'file.exe');
+  await request('/api/printer/upload', 'POST', form, 400);
+  await request('/api/printer/airdrop', 'POST', {id:'../../account.json'}, 400);
+  await request('/api/printer/print', 'POST', {id:'__proto__',confirm:true}, 400);
+});
+
 test('AirDrop preserves iPhone media filenames and keeps shared bytes private', async () => {
   const form = new FormData();
   const names = ['Sunset 🌅.HEIC', '海辺.MOV', '🌷'.repeat(55) + '.jpg'];
@@ -143,7 +155,7 @@ test('retired endpoints are absent and stale navigation defaults recover', async
     await request('/api/' + route, 'GET', undefined, 404);
   }
   const config = require(path.join(app, 'lib/config-store.js'));
-  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar', 'downloads'];
+  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar', 'downloads', 'printer'];
   config.set({ defaultLandingSubsystem: 'schedule', hiddenSubsystems: ['cctv', ...ids] });
   const nav = await request('/api/settings/subsystems');
   assert.deepEqual(nav.subsystems.map(s => s.id), ids);

@@ -26,3 +26,6 @@ Thumbs.db
 tools-youtube/
 __pycache__/
 .test-*/
+
+.printer/
+/dist/

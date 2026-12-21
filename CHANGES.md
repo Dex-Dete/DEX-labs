@@ -1,3 +1,7 @@
+# DEX Labs v1.14.0 - Changes
+
+Added Printer with local document conversion, A4 layouts, persistent CUPS jobs, manual duplex calibration, saved presets and AirDrop printing. See docs/printer.md for Linux host dependencies and limitations.
+
 # DEX Labs v1.13.0 - Changes
 
 - Added native browser sharing for individual files, selections and clipboard clips, including the iPhone system share sheet on supported browsers over HTTPS.

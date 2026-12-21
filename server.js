@@ -60,6 +60,8 @@ app.use((req, res, next) => {
   next();
 });
 
+try { app.use('/api/printer', require('./routes/printer')); } catch (e) { console.error('Printer unavailable', e.message); }
+
 // Two independent feature areas, mounted side by side. They don't share
 // any data - Lesson Tracker uses data/db.json + /uploads, AirDrop uses
 // data/airdrop.json + /uploads-airdrop. Each is wrapped in its own
