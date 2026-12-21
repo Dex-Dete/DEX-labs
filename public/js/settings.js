@@ -108,7 +108,7 @@
       title: 'Standby', endpoint: '/sbm', icon: 'M2 4h20v13H2ZM12 17v4M7 21h10M12 7v4l3 1',
       fields: d => `
         ${select('set-sbm-clock-format','Clock format',[['24','24-hour'],['12','12-hour (AM/PM)']],d.sbmClockFormat)}
-        ${toggle('stats','CPU and memory usage',d.sbmStatsEnabled)}
+        ${toggle('stats','Server stats and top CPU app',d.sbmStatsEnabled)}
         ${toggle('todos',"Today’s tasks",d.sbmTodosEnabled)}
         ${toggle('ultra','Advanced animations',d.sbmUltraGraphics)}
         ${toggle('creature','Cursor companion',d.sbmCreatureEnabled)}

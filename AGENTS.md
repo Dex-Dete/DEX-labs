@@ -12,44 +12,22 @@ Update `version` in both `package.json` and `package-lock.json`.
 - Add a `# DEX Labs vX.Y.Z - Changes` section to the TOP of `CHANGES.md` with a write-up.
 - Add a `## vX.Y.Z (for future sessions)` section to `PROJECT_BRIEFING.md` (right after the newest section at the top) with a short summary + rules for future work.
 
-## 3. Commit, tag, and push
-```powershell
-git add -A
-git commit -m "Bump to vX.Y.Z and update changelog"
-git tag vX.Y.Z
-git push origin main --tags
-```
+## 3. Merge every completed change into main automatically
 
-## 4. Create the release zip
-Zip the project root CONTENTS (not the folder itself) so `package.json` is at zip root. Use the naming format `DEX-Labs-vX_Y_Z.zip` (underscores, capital DEX). Exclude user data dirs but include empty placeholder dirs:
-```powershell
-$items = Get-ChildItem -Path . -Exclude '.git','node_modules','backups','data','uploads','uploads-airdrop','downloads-youtube','logs.txt'
-$tempDir = "$env:TEMP\dex-labs-vX_Y_Z"
-Remove-Item -Recurse -Force $tempDir -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
-foreach ($item in $items) { Copy-Item -Recurse -Path $item.FullName -Destination "$tempDir\$($item.Name)" }
-# Create empty placeholder dirs (matching previous release format)
-New-Item -ItemType Directory -Path "$tempDir\uploads" -Force | Out-Null
-New-Item -ItemType Directory -Path "$tempDir\uploads-airdrop" -Force | Out-Null
-New-Item -ItemType Directory -Path "$tempDir\downloads-youtube" -Force | Out-Null
-Compress-Archive -Path "$tempDir\*" -DestinationPath "DEX-Labs-vX_Y_Z.zip" -Force
-Remove-Item -Recurse -Force $tempDir
-```
+- Handle the entire GitHub workflow for the user every time. Do not stop at a pushed branch, a compare link, an open pull request or a release on a feature branch.
+- Fetch origin and tags. Start from current main and check that it includes the latest release. Preserve existing commits and user changes. Use a separate codex/ branch for the task.
+- Review the diff, stage only intended project files, run the relevant tests and commit. Push the branch and create or reuse a pull request targeting main.
+- For stacked branches from the same task, use a single pull request from the tip when it includes all intended commits. Verify each branch tip by ancestry. Leave unrelated work alone.
+- Wait for Windows and Linux CI and required checks to pass. Fix failures and resolve conflicts without discarding changes. Merge the tested head using a merge commit. Never force-push main or bypass repository protections. If an external approval or permission actually blocks the merge, report the precise blocker.
+- Fetch origin/main again. Verify every intended commit with `git merge-base --is-ancestor <commit> origin/main`, check the pull request is merged and verify main CI. Fast-forward the local main branch when safe.
 
-## 5. Create GitHub release
-Get the token from git credential manager and use the GitHub API:
-```powershell
-"protocol=https`nhost=github.com`n" | git credential fill
-```
-Then create the release via API and upload the zip as an asset. Use content-type `application/x-zip-compressed`:
-```powershell
-$headers = @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json" }
-$body = @{ tag_name = "vX.Y.Z"; name = "DEX Labs vX.Y.Z"; body = "<release notes from CHANGES.md>" } | ConvertTo-Json
-$release = Invoke-RestMethod -Uri "https://api.github.com/repos/Dex-Dete/DEX-labs/releases" -Method Post -Headers $headers -Body $body -ContentType "application/json"
-$uploadUrl = "https://uploads.github.com/repos/Dex-Dete/DEX-labs/releases/$($release.id)/assets?name=DEX-Labs-vX_Y_Z.zip"
-$headers.ContentType = "application/x-zip-compressed"
-Invoke-RestMethod -Uri $uploadUrl -Method Post -Headers $headers -InFile "DEX-Labs-vX_Y_Z.zip" -ContentType "application/x-zip-compressed"
-```
+## 4. Tag and package the verified merge
 
-## 6. Clean up
-Delete the local zip file after uploading.
+- Tag the verified main merge commit as vX.Y.Z and push only that tag. Never move a published tag.
+- From that commit, run `node scripts/package-release.js` to build the Windows ZIP and Linux tar.gz from the committed allowlist. Check package.json is at the root and the archives contain no credentials, private data, uploaded documents or local test artifacts.
+- Generate SHA256SUMS for both archive basenames and verify the checksums.
+
+## 5. Publish and verify
+
+- Use authenticated GitHub tooling to publish the release from the verified tag with the changelog entry, both archives and SHA256SUMS. Verify the uploaded assets and hashes. Do not expose authentication tokens.
+- Delete the temporary local release ZIP after verification. Report the merged pull request, main commit, test results, release link and any outstanding issues.

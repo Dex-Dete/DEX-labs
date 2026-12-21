@@ -83,3 +83,42 @@ test('Windows stop helper targets only the current installation', {
   assert.equal(children[1].exitCode, null);
   process.kill(children[1].pid, 0);
 });
+
+const hostStats = require('../lib/host-stats');
+
+test('Standby measures total CPU share, groups app instances and ignores reused PIDs', () => {
+  const row = (key, name, ticks) => ({ key, name, ticks });
+  const a = { total: 1000, capacity: 1000, idle: 50,
+    rows: [row('1:9', 'editor', 2), row('2:5', 'editor', 100), row('3:4', 'worker', 10)] };
+  const b = { total: 1200, capacity: 1200, idle: 70,
+    rows: [row('1:9', 'editor', 52), row('2:5', 'editor', 150), row('3:4', 'worker', 90), row('4:9', 'new', 900)] };
+  assert.deepEqual(hostStats.usage(a, b), { cpu: 90, topApp: { name: 'editor', cpuPercent: 50 } });
+  b.rows[0].key = '1:10';
+  assert.deepEqual(hostStats.usage(a, b).topApp, { name: 'worker', cpuPercent: 40 });
+  assert.equal(hostStats.usage(a, a).topApp, null);
+  assert.deepEqual(hostStats.processRow('21', '21 (a ) b) S 1 2 3 4 5 6 7 8 9 10 42 3 0 0 0 0 0 0 111'),
+    row('21:111', 'a ) b', 45));
+});
+
+test('Standby counts reclaimable Linux RAM as available and distinguishes no swap from unknown', () => {
+  const m = hostStats.linuxMemory('MemTotal: 4000 kB\nMemFree: 20 kB\nMemAvailable: 500 kB\nSwapTotal: 64 kB\nSwapFree: 32 kB');
+  assert.equal(m.ram.usedPercent, 87.5);
+  assert.equal(m.swap.usedBytes, 32768);
+  assert.equal(hostStats.linuxMemory('SwapTotal: 0 kB\nSwapFree: 0 kB').swap.totalBytes, 0);
+  assert.equal(hostStats.linuxMemory('').swap, null);
+});
+
+test('Standby prefers CPU package sensors and ignores unrelated temperatures', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dex-sensors-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  function fixture(folder, files) {
+    fs.mkdirSync(path.join(dir, folder), { recursive: true });
+    for (const [name, data] of Object.entries(files)) fs.writeFileSync(path.join(dir, folder, name), data);
+  }
+  fixture('hwmon/hwmon1', { name: 'nvme', temp1_input: '54000' });
+  assert.equal(await hostStats.linuxTemperature(dir), null);
+  fixture('thermal/thermal_zone0', { type: 'x86_pkg_temp', temp: '61000' });
+  assert.equal(await hostStats.linuxTemperature(dir), 61);
+  fixture('hwmon/hwmon2', { name: 'coretemp', temp1_label: 'Package id 0', temp1_input: '67000', temp2_input: '70000' });
+  assert.equal(await hostStats.linuxTemperature(dir), 67);
+});

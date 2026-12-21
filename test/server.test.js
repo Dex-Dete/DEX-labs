@@ -47,7 +47,7 @@ async function request(route, method = 'GET', body, expected = 200, origin = mai
   const response = await fetch(origin + route, {
     method, body: json ? JSON.stringify(body) : body,
     headers: { cookie, ...(json && { 'Content-Type': 'application/json' }) },
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(route === '/api/sbm/stats' ? 20000 : 5000),
   });
   const text = await response.text();
   assert.equal(response.status, expected, method + ' ' + route + ' ' + text.slice(0, 150));
@@ -79,6 +79,35 @@ test('fresh subject lists, concurrent writes and multipart attachment round trip
     assert.equal(await request(file + '/download'), 'sample text');
     await request(file, 'DELETE');
     await request(file + '/download', 'GET', undefined, 404);
+  }
+});
+
+test('Printer requires the existing session and rejects unsafe uploads and missing AirDrop IDs', async () => {
+  for (const url of ['/api/printer', '/api/printer/document/x/pdf']) {
+    assert.equal((await fetch(main + url)).status, 401);
+  }
+  assert.ok((await request('/api/printer')).formats.includes('pdf'));
+  const form = new FormData();
+  form.append('file', new Blob(['test']), 'file.exe');
+  await request('/api/printer/upload', 'POST', form, 400);
+  await request('/api/printer/airdrop', 'POST', {id:'../../account.json'}, 400);
+  await request('/api/printer/print', 'POST', {id:'__proto__',confirm:true}, 400);
+});
+
+test('AirDrop preserves iPhone media filenames and keeps shared bytes private', async () => {
+  const form = new FormData();
+  const names = ['Sunset 🌅.HEIC', '海辺.MOV', '🌷'.repeat(55) + '.jpg'];
+  for (const name of names) form.append('files', new Blob(['photo']), name);
+  const {added} = await request('/api/airdrop/upload', 'POST', form, 201);
+  assert.deepEqual(added.map(f => f.originalName), names);
+  for (const file of added) {
+    const url = '/api/airdrop/files/' + file.id;
+    assert.equal((await fetch(main + url + '/download')).status, 401);
+    const response = await fetch(main + url + '/download', {headers:{cookie}});
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.equal(await response.text(), 'photo');
+    await request(url, 'DELETE');
   }
 });
 
@@ -126,7 +155,7 @@ test('retired endpoints are absent and stale navigation defaults recover', async
     await request('/api/' + route, 'GET', undefined, 404);
   }
   const config = require(path.join(app, 'lib/config-store.js'));
-  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos'];
+  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar', 'downloads', 'printer'];
   config.set({ defaultLandingSubsystem: 'schedule', hiddenSubsystems: ['cctv', ...ids] });
   const nav = await request('/api/settings/subsystems');
   assert.deepEqual(nav.subsystems.map(s => s.id), ids);
@@ -326,7 +355,7 @@ test('invalid study lengths and task dates leave the app usable', async () => {
 });
 
 test('anonymous devices cannot read data, write settings, or claim an existing password', async () => {
-  for (const [origin, url] of [[main, '/api/subjects'], [main, '/api/snapshots'], [landing, '/api/sites'], [landing, '/api/discover']]) {
+  for (const [origin, url] of [[main, '/api/subjects'], [main, '/api/snapshots'], [main, '/api/sbm/stats'], [landing, '/api/sites'], [landing, '/api/discover']]) {
     assert.equal((await fetch(origin + url)).status, 401);
   }
   assert.match(await (await fetch(main)).text(), /Private access/);
@@ -386,6 +415,150 @@ test('backups stay local after upgrading a previously connected installation', a
   await backups.tick();
   assert.notEqual(backups.history()[0], files[0]);
   assert.equal(backups.history().length, 7);
+});
+
+test('Standby shares one sample and only returns the busiest app name and CPU share', async () => {
+  const [a, b] = await Promise.all([request('/api/sbm/stats'), request('/api/sbm/stats')]);
+  assert.deepEqual(a, b);
+  assert.ok(a.ram.totalBytes > 0);
+  assert.ok(a.cpu.usedPercent >= 0 && a.cpu.usedPercent <= 100);
+  assert.ok('temperatureC' in a.cpu && 'swap' in a && 'processes' in a);
+  if (a.topApp) assert.deepEqual(Object.keys(a.topApp).sort(), ['cpuPercent', 'name']);
+});
+
+test('planner keeps task details and completion history when rescheduling', async () => {
+  const task = await request('/api/todos', 'POST', { text: 'Revise' }, 201);
+  const url = '/api/todos/' + task.id;
+  const details = { dueDate: '2028-02-29', dueTime: '09:30', priority: 'high',
+    list: 'Study', notes: 'Chapter 3', steps: [{ text: 'Read', done: false }] };
+  const saved = await request(url, 'PATCH', details);
+  assert.deepEqual(saved, { ...task, ...details });
+  for (const patch of [{ dueTime: '24:00' }, { priority: 'urgent' }, { steps: [null] },
+    { dueDate: null, dueTime: '10:30' }]) await request(url, 'PATCH', patch, 400);
+  assert.deepEqual((await request('/api/todos/pending')).todos.find(t => t.id === task.id), saved);
+  const done = await request(url, 'PATCH', { done: true });
+  assert.ok(done.doneAt);
+  const moved = await request(url, 'PATCH', { dueDate: null });
+  assert.deepEqual(moved, { ...done, dueDate: null, dueTime: null });
+  assert.equal((await request(url, 'PATCH', { done: false })).doneAt, null);
+  await request(url, 'DELETE');
+  await request(url, 'PATCH', { done: true }, 404);
+});
+
+test('Calendar edits Clock events without losing details or accepting reversed times', async () => {
+  const event = await request('/api/events', 'POST', { name: 'Workshop', targetDate: '2099-01-01' }, 201);
+  const url = '/api/events/' + event.id;
+  const details = { start: '13:00', end: '14:00', notes: 'Bring laptop', location: 'Lab', color: 'rose' };
+  await request(url, 'PATCH', details);
+  for (const patch of [{ end: '12:30' }, { start: null }, { targetDate: '2099-02-29' }, { color: 'bad' }]) {
+    await request(url, 'PATCH', patch, 400);
+  }
+  await request(url, 'PATCH', { targetDate: '2099-01-02' });
+  const upcoming = (await request('/api/events/upcoming')).events.find(e => e.id === event.id);
+  assert.deepEqual(upcoming, { ...event, ...details, targetDate: '2099-01-02' });
+  await request(url, 'DELETE');
+  await request(url, 'PATCH', details, 404);
+});
+
+test('download options isolate YouTube IDs, playlist ranges and quality', async () => {
+  const {parse,argsFor} = require('../lib/download-options');
+  const input = {url:'https://youtu.be/abcdefghijk?list=PLabc&t=5',format:'mp4',quality:'720'};
+  assert.equal(parse(input).url, 'https://www.youtube.com/watch?v=abcdefghijk');
+  assert.ok(argsFor(parse(input)).includes('bv*[height<=720]+ba/b[height<=720]'));
+  const playlist = parse({...input,playlist:true,range:'1-3,5',format:'mp3',quality:'192'});
+  assert.equal(playlist.url,'https://www.youtube.com/playlist?list=PLabc');
+  for (const arg of ['--yes-playlist','1-3,5','192K','mp3']) assert.ok(argsFor(playlist).includes(arg));
+  assert.equal(parse({...input,url:'https://youtube.com/shorts/abcdefghijk'}).url,parse(input).url);
+  for (const patch of [{url:'https://example.org/watch?v=abcdefghijk'},{url:'file:///tmp/x'},
+    {url:'https://youtube.com.example.org/watch?v=abcdefghijk'}, {quality:'2000'},
+    {format:'bad'}, {playlist:true,range:'9-3'},{playlist:true,range:'1;2'}]) {
+    await request('/api/downloads','POST',{...input,...patch},400);
+  }
+});
+
+test('downloads queue, cancellation, authenticated retrieval and deletion', async t => {
+  const cp = require('node:child_process');
+  const { PassThrough } = require('node:stream');
+  const { EventEmitter } = require('node:events');
+  let worker, dest;
+  t.mock.method(cp, 'execFile', (cmd,args,opts,callback) => callback(null));
+  t.mock.method(cp, 'spawn', (cmd,args,opts) => {
+    assert.equal(args.at(-1),'https://www.youtube.com/watch?v=abcdefghijk');
+    dest = opts.cwd;
+    worker = Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough()});
+    return worker;
+  });
+  const api = '/api/downloads';
+  const input = {url:'https://youtu.be/abcdefghijk',format:'mp3',quality:'best'};
+  const first = await request(api,'POST', input,202);
+  const second = await request(api,'POST', input,202);
+  assert.ok((await request('/api/busy')).busy);
+  assert.equal((await request(api+'/'+second.id+'/cancel','POST')).state,'cancelled');
+  await request(api+'/'+first.id,'DELETE',undefined,409);
+  const file = path.join(dest,'Example.mp3');
+  fs.writeFileSync(file,'test audio');
+  worker.stdout.end('TITLE "Example"\nPROGRESS 90%\nFILE '+JSON.stringify(file)+'\n');
+  worker.stderr.end();
+  worker.emit('close',0);
+  const saved = (await request(api)).jobs.find(j=>j.id===first.id);
+  assert.equal(saved.state,'complete');
+  assert.equal(saved.files[0].name,'Example.mp3');
+  const url = api+'/'+first.id+'/files/';
+  assert.equal((await fetch(main+url+'0')).status,401);
+  assert.equal(await request(url+'0'),'test audio');
+  await request(url+'1','GET',undefined,404);
+  for (const j of [first,second]) await request(api+'/'+j.id,'DELETE');
+  assert.equal(fs.existsSync(dest),false);
+});
+
+test('playlist ZIP streams only finished media, preserves names and rejects missing files', async t => {
+  const cp = require('node:child_process');
+  const { PassThrough } = require('node:stream');
+  const { EventEmitter } = require('node:events');
+  let worker, dest;
+  t.mock.method(cp, 'execFile', (cmd,args,opts,callback) => callback(null));
+  t.mock.method(cp, 'spawn', (cmd,args,opts) => {
+    dest = opts.cwd;
+    worker = Object.assign(new EventEmitter(), {stdout:new PassThrough(),stderr:new PassThrough()});
+    return worker;
+  });
+  const input = {url:'https://youtube.com/playlist?list=PLexample',format:'mp4',quality:'best'};
+  const job = await request('/api/downloads','POST',input,202);
+  const route = '/api/downloads/' + job.id;
+  const zip = route + '/playlist.zip';
+  await request(zip,'GET',undefined,409);
+  const files = [['00001 - First.mp4','first'],['00002 - 音楽.mp4','second']];
+  fs.writeFileSync(path.join(dest,'unlisted.mp4'),'excluded');
+  fs.writeFileSync(path.join(dest,'unfinished.part'),'excluded');
+  for (const [name, content] of files) {
+    const file = path.join(dest,name);
+    fs.writeFileSync(file,content);
+    worker.stdout.write('FILE ' + JSON.stringify(file) + '\n');
+  }
+  worker.stdout.end();
+  worker.stderr.end();
+  worker.emit('close',0);
+  assert.equal((await fetch(main+zip)).status,401);
+  const head = await fetch(main+zip,{headers:{cookie},method:'HEAD'});
+  assert.equal(head.status,200);
+  const response = await fetch(main+zip,{headers:{cookie}});
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('content-disposition'),/attachment; filename="playlist-.*\.zip"/);
+  assert.equal(response.headers.get('content-type'),'application/zip');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(Number(head.headers.get('content-length')),bytes.length);
+  const archive = await require('yauzl').fromBufferPromise(bytes);
+  const extracted = [];
+  for await (const entry of archive.eachEntry()) {
+    const stream = await archive.openReadStreamPromise(entry);
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    extracted.push([entry.fileName,Buffer.concat(chunks).toString()]);
+  }
+  assert.deepEqual(extracted,files);
+  fs.unlinkSync(path.join(dest,files[1][0]));
+  await request(zip,'GET',undefined,409);
+  await request(route,'DELETE');
 });
 
 test('password rotation and logout revoke remembered sessions on both servers', async () => {

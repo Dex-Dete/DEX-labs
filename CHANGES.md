@@ -1,3 +1,50 @@
+# DEX Labs v1.14.3 - Changes
+
+Bring main up to date through the Printer releases. Future releases require a verified merge into main before tagging and publishing. Application behavior is unchanged from v1.14.2.
+
+# DEX Labs v1.14.2 - Changes
+
+Light Novel now puts two pages on A4 before splitting odd and even sides. It waits for confirmation between passes. Cut & stack is optional. Completed and cancelled jobs delete their printer files, and removing a history entry now deletes the retained PDF.
+
+# DEX Labs v1.14.1 - Changes
+
+Light Novel now defaults to folded booklets with two logical pages per side. Preview both sides by sheet, print fronts first and confirm backs after reloading. Guided calibration keeps the book open and uses two test sheets.
+
+# DEX Labs v1.14.0 - Changes
+
+Added Printer with local document conversion, A4 layouts, persistent CUPS jobs, manual duplex calibration, saved presets and AirDrop printing. See docs/printer.md for Linux host dependencies and limitations.
+
+# DEX Labs v1.13.0 - Changes
+
+- Added native browser sharing for individual files, selections and clipboard clips, including the iPhone system share sheet on supported browsers over HTTPS.
+- Added photo and video selection, upload batches, storage checks, refresh controls and Unicode filename support.
+- Fixed Apple layout clipboard actions and countdowns. Refresh preserves drafts in both layouts.
+
+# DEX Labs v1.12.1 - Changes
+
+Save a finished playlist as one ZIP, or collect the ready files from a partial download. Archives stream directly to the browser. Individual file downloads remain available.
+
+# DEX Labs v1.12.0 - Changes
+
+- Added an authenticated YouTube Downloader with video, Shorts, playlist and playlist range support. Choose MP4, MKV, MP3 or original audio.
+- See stream progress, cancel or retry jobs and save completed files from a browser. The queue processes one job at a time and protects a disk reserve.
+- Kept legacy downloads separate. Install yt-dlp, FFmpeg and FFprobe on the host as described in README.
+
+# DEX Labs v1.11.1 - Changes
+
+Standby server readings now fit a single card alongside the other panels. CPU, temperature, RAM, swap, process count and top app remain visible.
+
+# DEX Labs v1.11.0 - Changes
+
+- Added Calendar with month, week and agenda views, day details, desktop drag and drop, and separate visibility controls for tasks, events and completed work.
+- Expanded To-Do with quick entry, custom lists, priorities, notes, due times, checklists, search, sorting and daily progress.
+- Calendar uses the same tasks as Study and To-Do. Clock events can now have a time range, location, notes and color.
+- Task saves now replace the data file before publishing changes in memory. Existing tasks and events require no migration.
+
+# DEX Labs v1.10.0 - Changes
+
+- Standby shows CPU temperature, process count, the busiest app and its CPU share, plus RAM and swap usage. Multiple open tabs share a single server sample.
+
 # DEX Labs v1.9.2 - Changes
 
 - Removed Google Drive backup and connection controls. Daily local backups, manual ZIP downloads and recovery remain available.

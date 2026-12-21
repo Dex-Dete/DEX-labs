@@ -1,4 +1,4 @@
-# DEX Labs 1.9
+# DEX Labs 1.14
 
 DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js application serves the browser interface and API. An optional second service lists local websites.
 
@@ -6,16 +6,45 @@ DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js appl
 | --- | --- |
 | Lesson Tracker | Organize subjects and categories, import YouTube links and playlists, mark videos watched and attach files |
 | AirDrop | Share temporary files and clipboard text between trusted devices |
+| Printer | [Prepare and preview A4 documents, print on a Linux USB host and manage jobs](docs/printer.md) |
 | Clock | Run timers, alarms, stopwatches and event countdowns |
 | Study | Time focus, recording and paper sessions, review statistics and use the calendar |
-| To-Do | Schedule tasks on calendar dates and mark them complete |
+| To-Do | Organize tasks with lists, priorities, due times, notes and checklists |
+| Calendar | Plan tasks and Clock events together by month, week or agenda |
+| YouTube Downloader | Queue videos, Shorts or playlists and save video or audio files |
 | Standby Mode | Display the clock, upcoming events, study activity and optional information panels |
 
+### AirDrop on iPhone
+
+Open DEX Labs over HTTPS, sign in and select **AirDrop**. Use **Photos & videos** or **Browse files** to send files to your server. Selecting files starts the upload. Keep the page open until it finishes. Files expire after an hour and clipboard clips after 30 minutes.
+
+To forward a file to a nearby device, tap **Share** or select several files and tap **Share selected**. Once ready, tap **Open share sheet** and choose AirDrop if iOS offers it. Clipboard clips also have a Share button. DEX Labs uses the browser share sheet. The server itself does not advertise as an Apple AirDrop receiver.
+
+For memory use on phones, prepare up to 20 files totaling 100 MiB at a time. For larger or unsupported files, download first and share from the Files app. Browsers without Web Share still support uploads, downloads and clipboard copying.
+
+### YouTube Downloader
+
+On the server install a current [yt-dlp release](https://github.com/yt-dlp/yt-dlp/releases) with its JavaScript components, [FFmpeg and FFprobe](https://ffmpeg.org/download.html), and Node.js 22 or newer. Put the executables on PATH or put yt-dlp, ffmpeg and ffprobe in the app’s private `tools-youtube` directory (with .exe extensions on Windows). Restart DEX Labs after changing PATH. The release archives do not bundle these tools.
+
+Open **YouTube Downloader**, paste a link and choose a format. A playlist link selects the whole list. For a video with a list ID, tick **Download playlist** to include the list. Leave playlist positions empty for all items or enter a selection such as `1-4,8`. Choose MP4 or MKV with a height limit from 144p through 4320p, Best available, original audio or MP3. A limit does not upscale video. MP3 bitrate is an encoding target. Files depend on source availability and codec support.
+
+Use only for material you have permission to download. Public YouTube links only. No sign-in cookies, DRM removal or active livestream recording. The downloader uses IPv4 and processes one job at a time, with up to ten active and queued jobs. Progress shows the current stream. Keep more than 1 GiB free. Jobs stop after 24 hours or when the disk reserve is reached. After a restart choose Retry to continue interrupted work.
+
+When the playlist finishes, select **Download playlist as ZIP** for one archive with the numbered media files. For a partial or cancelled playlist, **Download ready files as ZIP** includes only finished items. Click a finished filename to save it on your device. Delete removes the job and its server files. Files stay under `downloads-youtube/dex-queue` outside the web root. Back them up separately if needed. Older downloader files remain separate.
+
+### Using the other tools
+
 Open **Site settings** via the gear in the menu or at `/#/settings`. Save each section separately. Menu labels apply to this browser. Appearance, tool visibility, home screen, AirDrop and Standby settings apply across devices. If one section fails to load, use **Try again** in that section.
+
+In **To-Do**, use Quick add for a title and date or New task for more details. Clear the date for an unscheduled task. Search includes notes and checklist items. Select Completed to reopen a task.
+
+In **Calendar**, select a day and add an event or task. Drag an item to another day on desktop or tap it in the day panel to edit its date on a phone. Agenda lists scheduled items for the displayed month. Enable Completed to include finished tasks. Event times are local, on a single day, and do not create alarms. Data stays in DEX Labs without Google Calendar sync.
 
 In **Study**, pick a subject and choose Pomodoro. Select a focus / break preset or enter minutes. Only **Save as default** changes the preset shared across devices. Breaks and pauses are excluded from study time. Sessions under five seconds are discarded.
 
 In **Clock**, choose a duration and press Start. Paused countdowns persist across reloads and restarts. Resume or remove them before downgrading to an earlier release. Alarms use the server’s local time.
+
+**Standby → Server** refreshes every three seconds while visible. CPU percentages use the full capacity of all logical processors. The top app combines processes with the same name. Linux reads available memory, swap and CPU package or core temperatures from the kernel. Windows displays page file usage as swap and reads CPU temperature from a running LibreHardwareMonitor or OpenHardwareMonitor provider when available. Missing sensors show as unavailable. Hide this panel in Site settings → Standby.
 
 ## Installation
 
@@ -55,7 +84,7 @@ Before upgrading, wait for active sessions and uploads to finish. Stop both serv
 
 The 1.7 release removes CCTV, YouTube Downloader, Daily Schedule and recurring disk and Google Drive backups. The app leaves their previous records and downloaded files in place. Protect old configuration files because they may contain credentials. Existing Drive copies remain on Drive. Revoke the old Drive authorization in your Google account if it is no longer needed. Version 1.9.2 removes cloud sync.
 
-Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_9_2.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
+Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_14_3.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
 
 ## Troubleshooting
 

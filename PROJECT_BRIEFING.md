@@ -5,6 +5,46 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.14.3 (for future sessions)
+
+Follow AGENTS.md for every change. Complete the pull request and verify the merge on main before publishing the release. A feature branch push alone leaves main behind.
+
+## v1.14.2 (for future sessions)
+
+Light Novel uses consecutive pairs by default. Apply odd and even selection to composed A4 sides only. Offer Cut & stack separately. Preserve calibration, the reload pause and file deletion after the final pass.
+
+## v1.14.1 (for future sessions)
+
+Light Novel means folded and stapled. Preserve landscape A4 booklet order, short-edge duplex, the centered spine and the calibration pause. Older test sheets use the printed TOP reference. Never submit physical tests without approval.
+
+## v1.14.0 (for future sessions)
+
+Printer uses a sandboxed Linux worker and the local USB G2010 CUPS queue. Keep the spooler separate from conversion. Never retry uncertain submissions automatically. Preserve data/private and the external worker dependencies. Do not run live print tests without user approval.
+
+## v1.13.0 (for future sessions)
+
+AirDrop uses Web Share with a second tap after authenticated file preparation to retain iOS user activation. Preserve download and copy fallbacks. Keep the server network unchanged. No native receiver is installed.
+
+## v1.12.1 (for future sessions)
+
+Playlist ZIP transfers use authenticated job manifests. Keep them streaming and exclude partial files and metadata. Block retry and deletion during transfers.
+
+## v1.12.0 (for future sessions)
+
+The new downloads module uses /api/downloads, lib/download-options.js and a private downloads-youtube/dex-queue directory. Keep the legacy lesson import helper and old downloaded files separate. Do not include local media or tools in release archives. Test the real yt-dlp and FFmpeg installation separately from the offline queue tests.
+
+## v1.11.1 (for future sessions)
+
+Keep Server in one Standby grid cell. Test narrow cards with missing sensors and long app names.
+
+## v1.11.0 (for future sessions)
+
+Load todos.js before calendar.js for the shared DexPlanner editor and refresh logic. Keep Calendar on the existing /api/todos and /api/events stores. Legacy items lack optional planning fields. Preserve doneAt for Study history when editing a completed task. Clock events use local dates with optional same-day times.
+
+## v1.10.0 (for future sessions)
+
+Standby uses lib/host-stats.js for shared demand-driven samples. Report app CPU as a percentage of all logical processors. Keep command lines and process IDs out of the API. Missing sensors should stay unavailable.
+
 ## v1.9.2 (for future sessions)
 
 Backups are local only. Do not load legacy cloud credentials or upload recovery files. Keep local scheduling, retention and restore checks.

@@ -1,76 +1,131 @@
-/* To-Do subsystem - v1.4.0. Matches the visual language of study.css/
-   sbm.css (var(--card), var(--ink-soft), .btn, .empty-state) but kept in
-   its own file, same isolation pattern as every other subsystem. */
-
-.todo-add-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.todo-add-row input[type="text"] { flex: 1; min-width: 220px; }
-.todo-add-row input[type="date"] { flex-shrink: 0; }
-
-.todo-filter-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.todo-filter-btn {
-  border: 1px solid var(--paper-line);
-  background: var(--card);
-  color: var(--ink);
-  border-radius: 999px;
-  padding: 4px 14px;
-  font-size: 0.8rem;
-  cursor: pointer;
+/* Shared task and calendar workspace */
+main:has(.planner) { max-width: 1240px; }
+.planner {
+  --line: color-mix(in srgb, var(--ink) 17%, transparent);
+  --wash: color-mix(in srgb, var(--highlight) 16%, var(--card));
+  --pl-blue: #4265cf;
+  --pl-green: #17816c;
+  font-size: .95rem;
 }
-.todo-filter-btn.on { background: var(--study-accent-dark, #4b3f8f); color: #fff; border-color: transparent; }
-
-.todo-list { max-width: 860px; }
-.todo-section-title { font-weight: bold; margin: 0 0 6px; font-size: 0.95rem; }
-
-.todo-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  margin-bottom: 4px;
-  background: var(--card);
-  box-shadow: var(--shadow);
+html[data-theme="dark"] .planner { --pl-blue: #98afff; --pl-green: #63d7b2; --pen: #ff9f98; color-scheme: dark; }
+.planner :is(button, input, textarea, select) { font: inherit; color: inherit; min-width: 0; }
+.planner button, .planner select { cursor: pointer; }
+.planner button { background: transparent; border: 0; border-radius: 8px; padding: 10px 12px; }
+.planner button:hover { background: var(--wash); }
+.planner :focus-visible { outline: 2px solid var(--pl-blue); outline-offset: 2px; }
+.planner button:disabled { opacity: .55; }
+.planner .pl-primary, .pl-quick button { background: var(--topbar-bg); color: var(--topbar-fg); font-weight: 600; }
+html[data-theme="dark"] .planner .pl-primary, html[data-theme="dark"] .pl-quick button { background: var(--highlight); color: #171c30; }
+.planner .pl-primary:hover, .pl-quick button:hover { background: var(--highlight); color: #171c30; }
+.planner :is(input:not([type=checkbox]),textarea,select) {
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+  width: 100%; max-width: 100%; min-height: 42px; font-size: 1rem; color: var(--ink);
 }
-.todo-row:hover { outline: 1px solid var(--paper-line); }
-.todo-row.done { opacity: 0.65; }
-.todo-row.done .todo-text { text-decoration: line-through; color: var(--ink-soft); }
-.todo-row.overdue { outline: 1px solid #c0392b; outline-offset: -1px; }
-.todo-row.due-today { outline: 1px solid #2ecc71; outline-offset: -1px; }
-
-.todo-check {
-  border: none;
-  background: transparent;
-  font-size: 1.15rem;
-  cursor: pointer;
-  color: var(--ink);
-  flex-shrink: 0;
-  padding: 2px 4px;
-  line-height: 1;
+.planner textarea { resize: vertical; }
+.planner input[type=checkbox] { accent-color: var(--pl-green); width: 18px; height: 18px; cursor: pointer; flex: none; }
+.planner :is(h1,h2) { margin: 0; }
+.planner h2 { font-size: 1.35rem; }
+.planner a, .planner .pl-link { color: var(--pl-blue); font-weight: 600; text-decoration: none; font-size: .9rem; }
+.pl-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pl-heading { margin-bottom: 16px; }
+.pl-heading h1 { font-size: 1.85rem; }
+.pl-panel, .plan-editor { background: var(--card); border: 1px solid var(--line); border-radius: 15px; box-shadow: var(--shadow); padding: 20px; min-width: 0; }
+.pl-layout { display: grid; grid-template-columns: 245px minmax(0,1fr); gap: 16px; align-items: start; }
+.pl-side nav { display: grid; gap: 3px; margin: 18px -8px; }
+.pl-side nav button { display: flex; justify-content: space-between; gap: 10px; text-align: left; }
+.pl-side nav button span { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.pl-side button[aria-pressed=true], .cal-tabs button[aria-pressed=true] { background: var(--wash); box-shadow: inset 0 -2px var(--highlight); font-weight: 600; }
+#pl-progress { display: grid; gap: 10px; }
+#pl-progress progress { accent-color: var(--pl-green); width: 100%; height: 9px; }
+.planner small { font-size: .82rem; color: var(--ink-soft); line-height: 1.5; }
+.pl-quick, .pl-tools, .pl-fields, .pl-step { display: flex; gap: 9px; }
+.pl-quick { margin: 18px 0 12px; }
+.pl-quick input[type=text], .pl-tools input, .pl-step input[type=text] { flex: 1; }
+.planner .pl-quick input[type=date], .planner .pl-tools select { max-width: 165px; }
+.pl-tools { margin-bottom: 14px; }
+.pl-task { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding: 5px 0; }
+.pl-task .pl-edit { text-align: left; flex: 1; overflow-wrap: anywhere; padding: 9px 6px; }
+.pl-task small, .cal-event small { display: block; }
+.pl-task.is-done strong { text-decoration: line-through; color: var(--ink-soft); }
+.pl-task.late small, .planner .pl-delete, .pl-error, .plan-editor [role=alert] { color: var(--pen); }
+.pl-task .pl-schedule { color: var(--ink-soft); font-size: 1.25rem; }
+.pl-empty { color: var(--ink-soft); text-align: center; line-height: 1.55; margin: 0; padding: 25px 10px; }
+.pl-error:not(:empty) { padding: 12px; background: var(--card); margin-bottom: 10px; }
+.plan-editor { width: min(520px, 94vw); color: var(--ink); max-height: 90dvh; }
+.plan-editor::backdrop { background: rgba(10,18,40,.55); }
+.plan-editor form { display: grid; gap: 14px; grid-template-columns: minmax(0,1fr); }
+.plan-editor label, .pl-side label, .cal-jump { display: grid; gap: 6px; color: var(--ink-soft); font-size: .85rem; font-weight: 600; min-width: 0; }
+.pl-fields { flex-wrap: wrap; }
+.pl-fields label { flex: 1 1 100px; }
+.pl-fields label:has(input[type=date]) { flex-basis: 145px; }
+.pl-shortcuts { display: flex; gap: 5px; flex-wrap: wrap; }
+.pl-shortcuts button { padding: 7px 9px; background: var(--wash); font-size: .84rem; }
+.pl-step { align-items: center; margin-bottom: 6px; }
+.planner .pl-close { font-size: 1.4rem; padding: 3px 10px; }
+.plan-editor :is([role=alert],.pl-steps):empty { display: none; }
+.plan-editor footer { padding-top: 12px; border-top: 1px solid var(--line); }
+.cal-tools { justify-content: flex-start; }
+.cal-tabs, .cal-nav { display: flex; align-items: center; gap: 3px; }
+.cal-tabs { margin-left: auto; }
+.cal-nav button:first-child, .cal-create button:last-child { border: 1px solid var(--line); }
+.cal-nav button:not(:first-child) { font-size: 1.5rem; padding: 5px 12px; }
+.cal-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 14px 0; font-size: .86rem; }
+.cal-filter label { display: flex; align-items: center; gap: 3px; cursor: pointer; }
+.cal-filter [data-layer=events] { accent-color: var(--pl-blue); }
+.cal-layout { display: grid; grid-template-columns: minmax(0,1fr) 265px; gap: 20px; align-items: start; }
+.cal-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cal-dow { text-align: center; font-weight: 600; font-size: .8rem; background: var(--wash); padding: 10px 0; }
+.cal-cell { min-height: 109px; border-top: 1px solid var(--line); text-align: right; cursor: pointer; padding: 3px; }
+.cal-cell:not(:nth-child(7n)) { border-right: 1px solid var(--line); }
+.cal-cell.outside { background: color-mix(in srgb,var(--ink) 4%,var(--card)); color: var(--ink-soft); }
+.cal-cell:hover { background: var(--wash); }
+.cal-cell.chosen, .cal-agenda.chosen { box-shadow: inset 0 0 0 2px var(--pl-blue); }
+.cal-cell .cal-num { font-size: .85rem; width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+.cal-num.today { color: var(--card); background: var(--pl-blue); font-weight: bold; }
+.cal-num.today:hover { background: var(--pl-blue); }
+.tone-blue { --tone: var(--pl-blue); }
+.tone-teal { --tone: var(--pl-green); }
+.tone-rose { --tone: var(--pen); }
+.tone-violet { --tone: #a579e4; }
+.tone-amber { --tone: var(--highlight); }
+.tone-muted { --tone: var(--ink-soft); text-decoration: line-through; }
+.planner :is(.cal-chip,.cal-event) { display: block; width: 100%; background: color-mix(in srgb,var(--tone) 14%,var(--card)); border-left: 3px solid var(--tone); color: var(--ink); text-align: left; }
+.planner .cal-chip { margin: 2px 0; font-size: .76rem; padding: 5px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
+.planner .cal-more { font-size: .76rem; padding: 5px; }
+.week .cal-cell { min-height: 330px; }
+.week .cal-chip { white-space: normal; overflow-wrap: anywhere; padding: 8px 5px; }
+.cal-dots { display: none; }
+.cal-event { margin: 8px 0; overflow-wrap: anywhere; }
+.cal-create { display: flex; gap: 6px; margin: 16px 0; }
+.cal-create button { flex: 1; padding-inline: 6px; }
+.cal-jump { margin-top: 18px; }
+.cal-agenda { display: grid; grid-template-columns: 110px minmax(0,1fr); border-top: 1px solid var(--line); padding: 8px; cursor: pointer; align-items: start; }
+.cal-agenda .pl-task:first-child { border-top: none; }
+@media (max-width: 950px) {
+  .cal-layout { grid-template-columns: minmax(0,1fr); }
+  #cal-day { border-top: 1px solid var(--line); padding-top: 14px; }
 }
-.todo-check:hover { color: #2ecc71; }
-
-.todo-text { flex: 1; min-width: 0; word-break: break-word; }
-
-.todo-due {
-  border: 1px solid var(--paper-line);
-  background: var(--card);
-  color: var(--ink);
-  border-radius: 6px;
-  font-size: 0.78rem;
-  padding: 2px 6px;
-  flex-shrink: 0;
+@media (max-width: 740px) {
+  .pl-layout { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .pl-panel { padding: 13px; }
+  .pl-side nav { display: flex; flex-wrap: wrap; margin: 12px 0; }
+  .pl-side nav button { font-size: .84rem; padding: 8px; gap: 5px; }
+  .pl-side label { grid-template-columns: auto 1fr; align-items: center; }
+  .pl-quick { flex-wrap: wrap; }
+  .pl-quick input[type=text] { flex: 1 0 100%; }
+  .planner .pl-quick input[type=date] { flex: 1; max-width: none; }
+  .planner .pl-tools select { max-width: 118px; }
+  .pl-fields label:has(input[type=date]) { flex-basis: 100%; }
+  .cal-tools h2 { font-size: 1.1rem; }
+  .cal-tabs { margin: 0; width: 100%; }
+  .cal-tabs button { flex: 1; }
+  .cal-filter { gap: 6px; font-size: .8rem; }
+  .cal-filter input[type=checkbox] { width: 15px; height: 15px; margin: 2px; }
+  .cal-cell, .week .cal-cell { min-height: 49px; padding: 2px; text-align: center; }
+  .cal-cell :is(.cal-chip,.cal-more) { display: none; }
+  .cal-dots { display: flex; justify-content: center; gap: 2px; margin-top: 2px; }
+  .cal-dots i { background: var(--tone); width: 6px; height: 6px; border-radius: 50%; }
+  .cal-agenda { grid-template-columns: minmax(0,1fr); }
+  .cal-agenda .pl-link { text-align: left; }
+  #cal-main:has(.cal-agenda) { max-height: 46dvh; overflow-y: auto; }
 }
-
-.todo-del {
-  border: 1px solid var(--paper-line);
-  background: var(--card);
-  color: var(--ink-soft);
-  border-radius: 6px;
-  width: 26px;
-  height: 24px;
-  line-height: 1;
-  cursor: pointer;
-  font-size: 0.8rem;
-  flex-shrink: 0;
-}
-.todo-del:hover { background: #c0392b; color: #fff; border-color: #c0392b; }
