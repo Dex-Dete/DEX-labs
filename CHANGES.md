@@ -1,3 +1,7 @@
+# DEX Labs v1.14.3 - Changes
+
+Bring main up to date through the Printer releases. Future releases require a verified merge into main before tagging and publishing. Application behavior is unchanged from v1.14.2.
+
 # DEX Labs v1.14.2 - Changes
 
 Light Novel now puts two pages on A4 before splitting odd and even sides. It waits for confirmation between passes. Cut & stack is optional. Completed and cancelled jobs delete their printer files, and removing a history entry now deletes the retained PDF.
