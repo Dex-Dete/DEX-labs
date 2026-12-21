@@ -1,3 +1,17 @@
+# DEX Labs v1.9.2 - Changes
+
+- Removed Google Drive backup and connection controls. Daily local backups, manual ZIP downloads and recovery remain available.
+
+# DEX Labs v1.9.1 - Changes
+
+- Passwords can now be six characters or longer. Existing passwords and remembered sessions continue to work.
+
+# DEX Labs v1.9.0 - Changes
+
+- One password protects the app and site directory. Remembered browsers stay signed in for 90 days. Manage sessions in Site settings → Security.
+- Backups provides daily and manual verified ZIPs, downloads, a recovery tool and optional Google Drive sync using rclone.
+- Remote access requires private HTTPS. See README.md for Tailscale Serve and first setup.
+
 # DEX Labs v1.8.0 - Changes
 
 - Study adds focus and break presets, one-off Pomodoro durations and a live next-phase preview. Timer controls keep keyboard focus during refreshes.

@@ -2,7 +2,7 @@
   "name": "DEX Labs",
   "short_name": "DEX Labs",
   "description": "DEX Labs - lessons, AirDrop, Clock, Study, To-Do and Standby Mode, on your home network.",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "background_color": "#1f2c4c",

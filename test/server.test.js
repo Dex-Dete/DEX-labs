@@ -11,7 +11,8 @@ const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(root, '.test-'));
 const app = path.join(tmp, 'DEX Labs');
 const servers = [];
-let main, landing;
+let main, landing, cookie;
+const firstPassword = require('node:crypto').randomUUID();
 async function listen(server) {
   servers.push(server);
   server.listen(0, '127.0.0.1');
@@ -25,6 +26,12 @@ before(async () => {
     fs.cpSync(path.join(root, file), path.join(app, file), { recursive: true });
   }
   main = await listen(http.createServer(require(path.join(app, 'server.js'))));
+  const setup = await fetch(main + '/auth/setup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: firstPassword }),
+  });
+  assert.equal(setup.status, 200);
+  cookie = setup.headers.get('set-cookie').split(';')[0];
   landing = await listen(require(path.join(app, 'landing-page/server.js')));
 });
 after(async () => {
@@ -39,7 +46,7 @@ async function request(route, method = 'GET', body, expected = 200, origin = mai
   const json = body !== undefined && !(body instanceof FormData);
   const response = await fetch(origin + route, {
     method, body: json ? JSON.stringify(body) : body,
-    headers: json ? { 'Content-Type': 'application/json' } : {},
+    headers: { cookie, ...(json && { 'Content-Type': 'application/json' }) },
     signal: AbortSignal.timeout(5000),
   });
   const text = await response.text();
@@ -316,4 +323,135 @@ test('invalid study lengths and task dates leave the app usable', async () => {
   await request('/api/study/stats?year=Infinity', 'GET', undefined, 400);
   const event = await request('/api/events', 'POST', { name: 'Leap day', targetDate: '2028-02-29' }, 201);
   await request('/api/events/' + event.id, 'DELETE');
+});
+
+test('anonymous devices cannot read data, write settings, or claim an existing password', async () => {
+  for (const [origin, url] of [[main, '/api/subjects'], [main, '/api/snapshots'], [landing, '/api/sites'], [landing, '/api/discover']]) {
+    assert.equal((await fetch(origin + url)).status, 401);
+  }
+  assert.match(await (await fetch(main)).text(), /Private access/);
+  assert.equal((await fetch(main + '/auth/setup', { method: 'POST' })).status, 403);
+  assert.equal((await fetch(main + '/api/settings', { method: 'PUT' })).status, 401);
+  assert.equal((await fetch(main + '/auth/logout', { method: 'POST', headers: { cookie, origin: 'https://example.org' } })).status, 403);
+  assert.equal((await fetch(main + '/api/subjects', { headers: { cookie } })).status, 200);
+});
+
+test('verified backups contain durable records and attachments, never credentials or temporary shares', async () => {
+  const subject = (await request('/api/subjects'))[0];
+  const form = new FormData();
+  form.append('files', new Blob(['lesson bytes']), 'notes.txt');
+  const { added } = await request('/api/subjects/' + subject.id + '/tutes', 'POST', form, 201);
+  const backups = require(path.join(app, 'lib/snapshots'));
+  await request('/api/snapshots/schedule', 'PUT', { daily: false });
+  await backups.tick();
+  assert.equal(backups.history().length, 0);
+  assert.equal(await backups.run(), true);
+  const state = await request('/api/snapshots');
+  const file = state.files[0].name;
+  const manifest = await backups.verify(path.join(backups.folder, file));
+  assert.equal(manifest.missing, 0);
+  const restore = require(path.join(app, 'lib/recover.js'));
+  const output = path.join(tmp, 'Restored');
+  await restore(path.join(backups.folder, file), output);
+  assert.deepEqual(fs.readFileSync(path.join(output, 'data/db.json')), fs.readFileSync(path.join(app, 'data/db.json')));
+  await assert.rejects(restore(path.join(backups.folder, file), output), { code: 'EEXIST' });
+  for (const key of ['data/study.json', 'data/db.json', 'landing-page/data/sites.json']) assert.ok(manifest.files[key]);
+  const attachment = 'uploads/' + subject.id + '/' + added[0].storedName;
+  assert.equal(manifest.files[attachment], require('node:crypto').createHash('sha256').update('lesson bytes').digest('hex'));
+  assert.doesNotMatch(JSON.stringify(manifest), /private|account|backup.json|clips|airdrop|drive.conf|cctv/);
+  const url = main + '/api/snapshots/download/' + file;
+  assert.equal((await fetch(url)).status, 401);
+  const response = await fetch(url, { headers: { cookie } });
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(backups.folder, file)));
+  await request('/api/snapshots/download/account.json', 'GET', undefined, 404);
+  for (let i = 0; i < 7; i++) assert.ok(await backups.run());
+  assert.equal(backups.history().length, 7);
+  assert.ok(!backups.history().includes(file));
+  fs.writeFileSync(path.join(tmp, 'bad.zip'), 'bad');
+  await assert.rejects(backups.verify(path.join(tmp, 'bad.zip')));
+});
+
+test('backups stay local after upgrading a previously connected installation', async () => {
+  const backups = require(path.join(app, 'lib/snapshots'));
+  const state = { daily: true, last: Date.now(), driveError: true, synced: 1, uploaded: 'old.zip' };
+  backups.save(state);
+  const files = backups.history();
+  await backups.tick();
+  assert.deepEqual(backups.history(), files);
+  const status = await request('/api/snapshots');
+  for (const key of ['connected', 'connecting', 'synced', 'uploaded', 'driveError']) assert.ok(!(key in status));
+  for (const action of ['connect', 'disconnect']) await request('/api/snapshots/' + action, 'POST', {}, 404);
+  assert.doesNotMatch(await request('/js/private-settings.js'), /Google Drive|dexlabs-drive|rclone/);
+  backups.save({ last: 0 });
+  await backups.tick();
+  assert.notEqual(backups.history()[0], files[0]);
+  assert.equal(backups.history().length, 7);
+});
+
+test('password rotation and logout revoke remembered sessions on both servers', async () => {
+  const password = require('node:crypto').randomUUID().slice(0, 6);
+  const post = (action, body, session = cookie) => fetch(main + '/auth/' + action, {
+    method: 'POST', headers: { cookie: session, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  assert.equal((await post('login', { password })).status, 401);
+  assert.equal((await post('change', { current: firstPassword, password: password.slice(1) })).status, 400);
+  const response = await post('change', { current: firstPassword, password });
+  const set = response.headers.get('set-cookie');
+  assert.match(set, /HttpOnly/);
+  assert.match(set, /SameSite=Strict/);
+  assert.match(set, /Max-Age=7776000/);
+  await request('/api/subjects', 'GET', undefined, 401);
+  await request('/api/sites', 'GET', undefined, 401, landing);
+  cookie = set.split(';')[0];
+  const other = (await post('login', { password })).headers.get('set-cookie').split(';')[0];
+  assert.equal((await post('logout', {}, other)).status, 200);
+  assert.equal((await fetch(main + '/api/todos', { headers: { cookie: other } })).status, 401);
+  await request('/api/sites', 'GET', undefined, 200, landing);
+  assert.equal((await post('forget', {})).status, 200);
+  await request('/api/subjects', 'GET', undefined, 401);
+});
+
+test('first setup is restricted to the host or pinned HTTPS owner and sessions survive restarts', async () => {
+  const crypto = require('node:crypto');
+  const sandbox = path.join(tmp, 'Private');
+  fs.cpSync(path.join(app, 'lib'), path.join(sandbox, 'lib'), { recursive: true });
+  const dir = path.join(sandbox, 'data/private');
+  fs.mkdirSync(dir, { recursive: true });
+  const identity = 'owner@example.invalid';
+  const owner = crypto.createHash('sha256').update(identity).digest('hex');
+  fs.writeFileSync(path.join(dir, 'site.json'), JSON.stringify({ host: 'private.invalid', owner }));
+  const file = path.join(sandbox, 'lib/access.js');
+  const access = require(file);
+  const express = require('express');
+  const instance = express();
+  instance.use(express.json());
+  instance.use((req, res, next) => { req.headers.host = 'private.invalid'; next(); });
+  access.install(instance);
+  const origin = await listen(http.createServer(instance));
+  let password = crypto.randomUUID().slice(0, 5);
+  const headers = { 'Content-Type': 'application/json', 'x-forwarded-proto': 'https' };
+  const setup = () => fetch(origin + '/auth/setup', { method: 'POST', headers, body: JSON.stringify({ password }) });
+  assert.equal((await setup()).status, 403);
+  headers['tailscale-user-login'] = identity;
+  assert.equal((await setup()).status, 400);
+  password += 'x';
+  const result = await setup();
+  assert.equal(result.status, 200);
+  const value = result.headers.get('set-cookie');
+  assert.match(value, /^__Host-dex=.*; Secure/);
+  const raw = fs.readFileSync(path.join(dir, 'account.json'), 'utf8');
+  assert.ok(!raw.includes(password) && !raw.includes(value.split(';')[0].split('=')[1]));
+  delete require.cache[require.resolve(file)];
+  const req = { headers: { host: 'private.invalid', ...headers, cookie: value.split(';')[0] }, socket: { remoteAddress: '127.0.0.1' } };
+  assert.equal(require(file).authorized(req), true);
+  req.socket.remoteAddress = '192.0.2.1';
+  assert.equal(require(file).authorized(req), false);
+  const long = crypto.randomUUID().repeat(9);
+  const change = (current, password) => fetch(origin + '/auth/change', {
+    method: 'POST', headers: req.headers, body: JSON.stringify({ current, password }),
+  });
+  const changed = await change(password, long);
+  assert.equal(changed.status, 200);
+  req.headers.cookie = changed.headers.get('set-cookie').split(';')[0];
+  assert.equal((await change(long, password)).status, 200);
 });

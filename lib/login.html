@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEX Labs · Private access</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:20px;background:#11172a;color:#f9f4e8;font:16px/1.5 system-ui}
+main{width:min(100%,410px);padding:clamp(22px,5vw,36px);border:1px solid #36405b;background:#1a2136;border-radius:18px}
+strong,h1{font-family:Georgia,serif}strong{border-left:8px solid #e7bb61;padding-left:12px;font-size:20px}
+h1{margin:32px 0 10px;font-size:28px}p{color:#bcc5db;margin:0 0 20px}label{display:block;margin-top:15px}
+input,button{font:inherit;padding:13px;width:100%;border-radius:8px;margin-top:6px}
+input{background:#10162a;border:1px solid #495571;color:inherit}
+button{margin-top:24px;background:#edc472;border:0;color:#11172a;font-weight:700;cursor:pointer}
+[role=alert]{color:#ffb4a9;margin-top:12px}button:disabled{opacity:.6}
+</style></head><body><main><strong>DEX Labs</strong><h1>Private access</h1>
+<p id="note">Checking this device…</p><form hidden>
+<label>Password<input name="password" type="password" minlength="6" autocomplete="current-password" required></label>
+<label hidden>Confirm password<input name="repeat" type="password" autocomplete="new-password"></label>
+<button>Sign in</button><div role="alert"></div></form></main>
+<script>
+const form=document.querySelector('form'), note=document.querySelector('#note');
+fetch('/auth/status',{cache:'no-store'}).then(r=>r.json()).then(({setup,allowed,signedIn})=>{
+  if(signedIn) return location.reload();
+  if(setup&&!allowed){note.textContent='The owner needs to set a password on the server or a trusted device first.';return;}
+  document.querySelector('h1').textContent=setup?'Create your password':'Welcome back';
+  note.textContent=(setup?'Use at least 6 characters. ':'')+'This browser stays signed in for 90 days.';
+  const {password,repeat}=form.elements, button=form.querySelector('button'), error=form.querySelector('[role=alert]');
+  if(setup){password.autocomplete='new-password';repeat.parentElement.hidden=false;repeat.required=true;button.textContent='Create password';}
+  form.hidden=false;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(setup&&password.value!==repeat.value){error.textContent='Passwords do not match.';return;}
+    button.disabled=true;
+    try{
+      const r=await fetch('/auth/'+(setup?'setup':'login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:password.value})});
+      if(!r.ok)throw Error((await r.json()).error);
+      location.reload();
+    }catch(e){error.textContent=e.message;button.disabled=false;}
+  };
+}).catch(()=>note.textContent='Cannot reach DEX Labs. Refresh to retry.');
+</script></body></html>

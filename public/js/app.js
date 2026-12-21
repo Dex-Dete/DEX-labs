@@ -1,3 +1,12 @@
+// Return to the password screen when a remembered browser expires or is revoked.
+const dexFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const response = await dexFetch(...args);
+  if (response.status === 401 && response.url.startsWith(location.origin + '/api/')) location.reload();
+  return response;
+};
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+
 (() => {
   const view = document.getElementById('view');
   const crumbs = document.getElementById('crumbs');
@@ -699,6 +708,7 @@
     view.innerHTML = `<h1 class="page-title">Your Subjects</h1><div class="grid" id="subj-grid"><div class="empty-state">Loading…</div></div>`;
     const subjects = await api('/api/subjects');
     const grid = document.getElementById('subj-grid');
+    if (!grid) return;
     grid.innerHTML = subjects.map((s) => `
       <div class="subject-card" style="--tab-color:${colorFor(s.id)}" data-id="${s.id}">
         <h3>${escapeHtml(s.name)}</h3>

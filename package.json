@@ -1,6 +1,6 @@
 {
   "name": "dex-labs",
-  "version": "1.8.0",
+  "version": "1.9.2",
   "description": "DEX Labs productivity and study tools for Windows and Linux",
   "main": "server.js",
   "engines": {
@@ -15,6 +15,8 @@
   "dependencies": {
     "@distube/ytpl": "^1.2.4",
     "express": "^4.19.2",
-    "multer": "^2.5.0"
+    "multer": "^2.5.0",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
   }
 }

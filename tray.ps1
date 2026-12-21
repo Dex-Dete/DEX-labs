@@ -475,7 +475,7 @@ function Test-DexSystemIdle {
   } catch {}
 
   try {
-    $busy = Invoke-RestMethod -Uri "http://localhost:$($script:CurrentPort)/api/busy" -TimeoutSec 5
+    $busy = Invoke-RestMethod -Uri "http://localhost:$($script:CurrentPort)/api/busy" -Headers @{ "X-Dex-Tray" = (Get-Content -Raw (Join-Path $AppRoot "data\private\tray.json") | ConvertFrom-Json) } -TimeoutSec 5
     if ($busy.busy) { return @{ idle = $false; reason = ($busy.reasons -join ', ') } }
   } catch {
     return @{ idle = $false; reason = "could not confirm the server is idle" }
@@ -494,7 +494,7 @@ function Test-DexSystemIdle {
 function Show-DexSubsystemsDialog {
   $port = $script:CurrentPort
   try {
-    $data = Invoke-RestMethod -Uri "http://localhost:$port/api/settings/subsystems" -TimeoutSec 5
+    $data = Invoke-RestMethod -Uri "http://localhost:$port/api/settings/subsystems" -Headers @{ "X-Dex-Tray" = (Get-Content -Raw (Join-Path $AppRoot "data\private\tray.json") | ConvertFrom-Json) } -TimeoutSec 5
   } catch {
     [System.Windows.Forms.MessageBox]::Show("Could not reach the DEX Labs server to load the subsystem list. Make sure it's running, then try Settings again.", "DEX Labs", 0, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
     return
@@ -586,7 +586,7 @@ function Show-DexSubsystemsDialog {
 
   $body = @{ hiddenSubsystems = $hiddenIds; defaultLandingSubsystem = $landingId } | ConvertTo-Json
   try {
-    Invoke-RestMethod -Uri "http://localhost:$port/api/settings/subsystems" -Method Put -ContentType "application/json" -Body $body -TimeoutSec 5 | Out-Null
+    Invoke-RestMethod -Uri "http://localhost:$port/api/settings/subsystems" -Method Put -ContentType "application/json" -Body $body -Headers @{ "X-Dex-Tray" = (Get-Content -Raw (Join-Path $AppRoot "data\private\tray.json") | ConvertFrom-Json) } -TimeoutSec 5 | Out-Null
     Write-DexLog "=== Subsystem visibility updated: hidden=[$($hiddenIds -join ', ')], landing=$landingId ==="
     [System.Windows.Forms.MessageBox]::Show("Saved. The website's menu will reflect this the next time it loads.", "DEX Labs", 0, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
   } catch {

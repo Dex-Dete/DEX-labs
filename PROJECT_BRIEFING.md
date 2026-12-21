@@ -5,6 +5,18 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.9.2 (for future sessions)
+
+Backups are local only. Do not load legacy cloud credentials or upload recovery files. Keep local scheduling, retention and restore checks.
+
+## v1.9.1 (for future sessions)
+
+Password setup, login and password changes accept six or more characters within the JSON request limit. Keep the forms and server validation aligned.
+
+## v1.9.0 (for future sessions)
+
+Keep data/private outside every release and recovery file. It contains the local password verifier, session hashes, optional trusted host and Drive connection. Both servers enforce access. The directory forwards /app and protected app requests to loopback. Update both processes together. Test first setup, session revocation, snapshot verification and recovery into a fresh folder before publishing. Keep legacy backup.json untouched.
+
 ## v1.8.0 (for future sessions)
 
 Run node scripts/package-release.js from a committed tree. CI unpacks the ZIP on Windows and the tarball on Linux. Keep a single ZIP with package.json at its root for the tray updater.
