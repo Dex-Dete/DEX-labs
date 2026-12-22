@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.15.0 (for future sessions)
+
+Keep Lesson Tracker folders in its lesson database and the Study, Rec and Paper folders together in the study store. Membership uses folderId on existing subjects. Preserve subject IDs and session history, keep Stats flat and never ship personal data repairs.
+
 ## v1.14.3 (for future sessions)
 
 Follow AGENTS.md for every change. Complete the pull request and verify the merge on main before publishing the release. A feature branch push alone leaves main behind.

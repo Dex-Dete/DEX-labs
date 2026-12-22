@@ -561,6 +561,37 @@ test('playlist ZIP streams only finished media, preserves names and rejects miss
   await request(route,'DELETE');
 });
 
+test('subject folders preserve IDs and history, with separate lesson and timer lists', async () => {
+  for (const base of ['/api', '/api/study']) {
+    const path = base + '/subject-folders';
+    const subject = await request(base + '/subjects', 'POST', { name: 'Astronomy' }, 201);
+    const move = base + '/subjects/' + subject.id + '/folder';
+    const folder = await request(path, 'POST', { name: ' O/L ' });
+    assert.equal(folder.name, 'O/L');
+    await request(path, 'POST', { name: 'o/l' }, 400);
+    await request(path, 'POST', { name: ' ' }, 400);
+    await request(move, 'PUT', { folderId: 'missing' }, 400);
+    await request(move, 'PUT', { folderId: folder.id });
+    const current = async () => (await request(path)).subjects.find(s => s.id === subject.id);
+    assert.equal((await current()).folderId, folder.id);
+    await request(path + '/' + folder.id, 'PATCH', { name: 'A/L' });
+    assert.equal((await request(path)).folders[0].name, 'A/L');
+    if (base === '/api') {
+      assert.deepEqual((await request('/api/study/subject-folders')).folders, []);
+    } else {
+      const entry = { subjectId: subject.id, date: '2023-06-01', durationMs: 60000 };
+      for (const kind of ['rec', 'paper']) await request(base + '/' + kind + '/manual', 'POST', entry, 201);
+      const totals = (await request(base + '/stats?year=2023')).subjectTotals;
+      assert.equal(totals.find(s => s.subjectId === subject.id).name, subject.name);
+    }
+    await request(move, 'PUT', { folderId: null });
+    assert.deepEqual(await current(), subject);
+    await request(move, 'PUT', { folderId: folder.id });
+    await request(path + '/' + folder.id, 'DELETE');
+    assert.deepEqual(await current(), subject);
+  }
+});
+
 test('password rotation and logout revoke remembered sessions on both servers', async () => {
   const password = require('node:crypto').randomUUID().slice(0, 6);
   const post = (action, body, session = cookie) => fetch(main + '/auth/' + action, {

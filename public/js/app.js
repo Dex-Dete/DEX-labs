@@ -706,7 +706,8 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   async function renderSubjects() {
     setCrumbs([{ label: 'Subjects', href: '#/lessons' }]);
     view.innerHTML = `<h1 class="page-title">Your Subjects</h1><div class="grid" id="subj-grid"><div class="empty-state">Loading…</div></div>`;
-    const subjects = await api('/api/subjects');
+    const list = await api('/api/subject-folders');
+    const { subjects } = list;
     const grid = document.getElementById('subj-grid');
     if (!grid) return;
     grid.innerHTML = subjects.map((s) => `
@@ -728,6 +729,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
         renderSubjects();
       } catch (e) { showToast(e.message); }
     });
+    SubjectFolders.mount(grid, list, '/api', api, renderSubjects, showToast);
   }
 
   async function renderSubjectHome(subjectId) {

@@ -273,16 +273,17 @@
 
   async function renderSubjectPicker() {
     const body = document.getElementById('study-tab-body');
-    let subjects, settings;
+    let list, settings;
     try {
-      [subjects, settings] = await Promise.all([
-        api('/api/study/subjects'),
+      [list, settings] = await Promise.all([
+        api('/api/study/subject-folders'),
         api('/api/study/settings'),
       ]);
     } catch (e) {
       body.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
       return;
     }
+    const { subjects } = list;
     body.innerHTML = `
       <div class="study-page-sub">Pick a subject, or add a new one, then start studying.</div>
       <div class="panel">
@@ -338,6 +339,7 @@
       });
     }
 
+    SubjectFolders.mount(grid, list, '/api/study', api, renderSubjectPicker, showToast);
     document.getElementById('study-add-subject-btn').addEventListener('click', async () => {
       const input = document.getElementById('study-new-subject');
       const errBox = document.getElementById('study-add-error');
@@ -577,7 +579,7 @@
     return renderSession('rec', 'rec', renderRecSubjectPicker);
   }
 
-  function renderManualRecForm(subjects) {
+  function renderManualRecForm(list) {
     const today = localTodayStr();
     return `
       <div class="panel" style="margin-top:18px">
@@ -587,7 +589,7 @@
           <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
             Subject
             <select id="rec-manual-subject" style="padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin);min-width:140px">
-              ${subjects.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}
+              ${SubjectFolders.options(list, escapeHtml)}
             </select>
           </label>
           <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
@@ -611,23 +613,25 @@
 
   async function renderRecSubjectPicker() {
     const body = document.getElementById('study-tab-body');
-    let subjects;
+    let list;
     try {
-      subjects = await api('/api/study/subjects');
+      list = await api('/api/study/subject-folders');
     } catch (e) {
       body.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
       return;
     }
+    const { subjects } = list;
     body.innerHTML = `
       <div class="study-rec-scope">
         <div class="study-page-sub">Pick a subject to start timing a recording. Subjects (and their colors) are managed from the Study tab.</div>
         <div class="study-subjects-grid" id="rec-subjects-grid"></div>
-        ${subjects.length > 0 ? renderManualRecForm(subjects) : ''}
+        ${subjects.length > 0 ? renderManualRecForm(list) : ''}
       </div>
     `;
     const grid = document.getElementById('rec-subjects-grid');
     if (subjects.length === 0) {
       grid.innerHTML = `<div class="empty-state">No subjects yet - add one from the Study tab first.</div>`;
+      SubjectFolders.mount(grid, list, '/api/study', api, renderRecSubjectPicker, showToast);
       return;
     }
     subjects.forEach((s) => {
@@ -646,6 +650,7 @@
       });
       grid.appendChild(card);
     });
+    SubjectFolders.mount(grid, list, '/api/study', api, renderRecSubjectPicker, showToast);
     const saveBtn = document.getElementById('rec-manual-save-btn');
     if (saveBtn) {
       saveBtn.addEventListener('click', async () => {
@@ -674,7 +679,7 @@
   // as Rec. Backed by GET/POST /api/study/paper/active...
   // (lib/study-store.js's separate paperSessions/activePaperSession).
 
-  function renderManualPaperForm(subjects) {
+  function renderManualPaperForm(list) {
     const today = localTodayStr();
     return `
       <div class="panel" style="margin-top:18px">
@@ -684,7 +689,7 @@
           <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
             Subject
             <select id="ppr-manual-subject" style="padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin);min-width:140px">
-              ${subjects.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}
+              ${SubjectFolders.options(list, escapeHtml)}
             </select>
           </label>
           <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
@@ -712,23 +717,25 @@
 
   async function renderPaperSubjectPicker() {
     const body = document.getElementById('study-tab-body');
-    let subjects;
+    let list;
     try {
-      subjects = await api('/api/study/subjects');
+      list = await api('/api/study/subject-folders');
     } catch (e) {
       body.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
       return;
     }
+    const { subjects } = list;
     body.innerHTML = `
       <div class="study-paper-scope">
         <div class="study-page-sub">Pick a subject to start timing a past paper. Subjects (and their colors) are managed from the Study tab.</div>
         <div class="study-subjects-grid" id="ppr-subjects-grid"></div>
-        ${subjects.length > 0 ? renderManualPaperForm(subjects) : ''}
+        ${subjects.length > 0 ? renderManualPaperForm(list) : ''}
       </div>
     `;
     const grid = document.getElementById('ppr-subjects-grid');
     if (subjects.length === 0) {
       grid.innerHTML = `<div class="empty-state">No subjects yet - add one from the Study tab first.</div>`;
+      SubjectFolders.mount(grid, list, '/api/study', api, renderPaperSubjectPicker, showToast);
       return;
     }
     subjects.forEach((s) => {
@@ -747,6 +754,7 @@
       });
       grid.appendChild(card);
     });
+    SubjectFolders.mount(grid, list, '/api/study', api, renderPaperSubjectPicker, showToast);
     const saveBtn = document.getElementById('ppr-manual-save-btn');
     if (saveBtn) {
       saveBtn.addEventListener('click', async () => {

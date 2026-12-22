@@ -1,3 +1,9 @@
+# DEX Labs v1.15.0 - Changes
+
+Create, rename and collapse subject folders in Lesson Tracker and Study. Drag cards between folders or use the menu on a card. Deleting a folder returns its subjects to Unfiled and keeps their lessons and history.
+
+Study, Rec and Paper share folders, including the manual time pickers. Lesson Tracker has its own folders. Stats and Calendar still show individual subjects.
+
 # DEX Labs v1.14.3 - Changes
 
 Bring main up to date through the Printer releases. Future releases require a verified merge into main before tagging and publishing. Application behavior is unchanged from v1.14.2.

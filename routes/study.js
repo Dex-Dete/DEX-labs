@@ -6,6 +6,7 @@ const store = require('../lib/study-store');
 
 const sessionRoute = require('../lib/session-route');
 const router = express.Router();
+store.mountFolders(router);
 
 function handleError(res, err, fallbackStatus = 400) {
   if (err.code || err instanceof SyntaxError || err.message === 'Invalid session file') throw err;

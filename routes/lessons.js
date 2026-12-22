@@ -38,6 +38,7 @@ function findSubject(data, id) {
 
 module.exports = function createLessonsRouter(uploadRoot) {
   const router = express.Router();
+  require('../lib/subject-folders')(db.read, db.update)(router);
 
   if (!fs.existsSync(uploadRoot)) fs.mkdirSync(uploadRoot, { recursive: true });
 
