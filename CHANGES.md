@@ -1,3 +1,9 @@
+# DEX Labs v1.19.3 - Changes
+
+Wi-Fi Repeater now uses hostapd on Fedora adapters that cannot run two Wi-Fi clients. The access point shares the active channel and NetworkManager provides DHCP and internet sharing through a temporary bridge. Saving settings or disabling the plugin releases the previous hotspot.
+
+For existing v1.19.2 setups, [rerun the Fedora installer](https://github.com/Dex-Dete/DEX-labs/blob/v1.19.3/docs/plugins.md#one-wi-fi-adapter-on-fedora) once. It replaces the earlier account-wide NetworkManager permission rule with a dedicated local socket. Ordinary spare adapters still use NetworkManager directly.
+
 # DEX Labs v1.19.2 - Changes
 
 Wi-Fi Repeater now matches the connected Wi-Fi channel when the hotspot and uplink share a radio. Supported Fedora adapters can use a second virtual interface with the [one-time setup](https://github.com/Dex-Dete/DEX-labs/blob/v1.19.2/docs/plugins.md#one-wi-fi-adapter-on-fedora). The setup requires administrator privileges on Fedora. Hotspot profiles are private to the DEX Labs user and the plugin reports NetworkManager activation errors in the settings page.

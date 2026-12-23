@@ -1,6 +1,6 @@
 {
   "name": "dex-labs",
-  "version": "1.19.2",
+  "version": "1.19.3",
   "description": "DEX Labs productivity and study tools for Windows and Linux",
   "main": "server.js",
   "engines": {

@@ -26,11 +26,11 @@ For Intel adapters that support a managed connection and an AP together, check t
 sudo bash linux/setup-repeater.sh wlo1
 ```
 
-This installs iproute-tc if needed and starts a systemd service that creates dexap0 at boot. A polkit rule gives this account NetworkManager connection control, permission to modify its own profiles and permission to share password-protected Wi-Fi even without a desktop session. These permissions apply to the account’s other programs too. The app continues to run without root.
+Run the command again when upgrading from v1.19.2. This replaces the earlier polkit rule with a systemd socket accessible to the installing account. It installs hostapd, dnsmasq, python3-dbus and iproute-tc if needed. NetworkManager leaves dexap0 unmanaged so hostapd can use it as an access point. The helper starts on demand and asks NetworkManager for a temporary shared bridge called dexbr0. Disabling the plugin stops hostapd and releases the bridge. The DEX Labs server runs without root.
 
 Select dexap0 in Settings and choose Retry or Enable. The plugin selects the uplink channel each time it starts. If the uplink changes channels, restart the plugin. Driver and regulatory restrictions can prevent AP operation on some channels. Try a 2.4 GHz uplink or a separate adapter if necessary.
 
-To remove the secondary interface, service and permission rule, disable the plugin and run `sudo bash linux/setup-repeater.sh --remove`. This leaves iproute-tc installed.
+To remove the secondary interface, services and socket, disable the plugin and run `sudo bash linux/setup-repeater.sh --remove`. This leaves the distribution packages installed.
 
 ## Build a plugin with Node.js or an AI coding assistant
 

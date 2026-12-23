@@ -1,4 +1,6 @@
 """Run one temporary NetworkManager AP for as long as the parent pipe is open."""
+import hashlib
+import socket
 import json
 import os
 import pwd
@@ -81,6 +83,32 @@ def check_limit(name, limit):
         raise ValueError('NetworkManager did not apply the requested speed limit. Hotspot stopped.')
 
 
+def shared_radio(settings):
+    ssid = settings['ssid'].encode()
+    key = hashlib.pbkdf2_hmac('sha1', settings['password'].encode(), ssid, 4096, 32)
+    request = {'ssid': ssid.hex(), 'key': key.hex(), 'limit': settings['limit']}
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(28)
+        client.connect('/run/dex-repeater.sock')
+        client.sendall(json.dumps(request).encode() + b'\n')
+        with client.makefile('rb') as stream:
+            status = stream.readline(512).decode().strip()
+        if status != 'READY':
+            raise ValueError(status or 'Fedora hotspot service disconnected. Retry in a few seconds.')
+        if settings['limit']:
+            check_limit('dexap0', settings['limit'])
+        print('READY', flush=True)
+        if sys.stdin in select.select([sys.stdin, client], [], [])[0]:
+            # Let the previous socket worker release its bridge before Save restarts us.
+            client.shutdown(socket.SHUT_WR)
+            client.settimeout(1.5)
+            try:
+                client.recv(1)
+            except OSError:
+                pass
+            time.sleep(.25)
+
+
 def run(settings):
     bus = dbus.SystemBus()
 
@@ -97,6 +125,13 @@ def run(settings):
         devices.append(dict(path=path, name=get(path, DEVICE, 'Interface'), type=kind,
                             state=get(path, DEVICE, 'State'),
                             ap=kind == 2 and get(path, DEVICE + '.Wireless', 'WirelessCapabilities') & 64))
+    if (os.path.exists('/run/dex-repeater.sock') and
+            (settings['device'] == 'dexap0' or (not settings['device'] and
+             not any(d['type'] == 2 and d['state'] == 30 and d['ap'] for d in devices)))):
+        try:
+            return shared_radio(settings)
+        except OSError:
+            raise ValueError('Check the Fedora hotspot service and access to /run/dex-repeater.sock.')
     target = choose(devices, settings['device'])
     config = profile(settings, str(target['name']))
     match_uplink(config, target, devices, get)

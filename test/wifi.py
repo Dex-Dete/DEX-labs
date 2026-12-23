@@ -4,6 +4,8 @@ from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib/plugins'))
 import wifi
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
+import repeater
 
 
 class Repeater(unittest.TestCase):
@@ -35,6 +37,17 @@ class Repeater(unittest.TestCase):
             wifi.match_uplink(config, target, devices, None)
             self.assertEqual(config['802-11-wireless'], {})
         self.assertRaises(ValueError, wifi.channel_for, 5955)
+
+    def test_dedicated_ap(self):
+        request = dict(ssid='DEX Wi-Fi'.encode().hex(), key='ab' * 32, limit=25)
+        config = repeater.configuration(request, 2).splitlines()
+        for setting in ('interface=dexap0', 'bridge=dexbr0', 'channel=2', 'hw_mode=g',
+                        'wpa=2', 'rsn_pairwise=CCMP', 'ssid2=' + request['ssid']):
+            self.assertIn(setting, config)
+        self.assertIn('hw_mode=a', repeater.configuration(request, 36))
+        for bad in (dict(ssid='ab' * 33), dict(ssid='ab\ninterface=wlo1'),
+                    dict(key='z' * 64), dict(limit=True), dict(limit=10001)):
+            self.assertRaises(ValueError, repeater.configuration, {**request, **bad}, 2)
 
     def test_profile(self):
         for limit in (0, 25):
