@@ -1,5 +1,7 @@
 """Run one temporary NetworkManager AP for as long as the parent pipe is open."""
 import json
+import os
+import pwd
 import select
 import subprocess
 import sys
@@ -19,13 +21,44 @@ def choose(devices, requested):
         if (d['type'] == 2 and d['state'] == 30 and d['ap']
                 and (not requested or d['name'] == requested)):
             return d
-    raise ValueError('No free AP interface. Turn on Wi-Fi and use a spare adapter or a separate AP interface. Your active connection was left alone.')
+    if not requested or requested == 'dexap0':
+        for d in devices:
+            if d['type'] == 2 and d['state'] == 100 and d['ap'] and str(d['name']).isalnum():
+                raise ValueError('No free hotspot interface. On a compatible Fedora radio, run sudo bash '
+                                 'linux/setup-repeater.sh ' + str(d['name']) + ' once from the DEX Labs folder, '
+                                 'then Retry. Otherwise use a second adapter.')
+    raise ValueError('No free AP interface. Check the selected interface and Wi-Fi radio.')
+
+
+def channel_for(freq):
+    if 2412 <= freq <= 2472 and (freq - 2407) % 5 == 0:
+        return 'bg', (freq - 2407) // 5
+    if 5000 < freq < 5900 and freq % 5 == 0:
+        return 'a', (freq - 5000) // 5
+    raise ValueError('Use a 2.4 GHz or 5 GHz uplink that permits hotspot operation.')
+
+
+def radio(name):
+    return os.path.realpath('/sys/class/net/' + str(name) + '/phy80211', strict=True)
+
+
+def match_uplink(config, target, devices, get):
+    for d in devices:
+        if d['type'] != 2 or d['state'] != 100 or radio(d['name']) != radio(target['name']):
+            continue
+        ap = get(d['path'], DEVICE + '.Wireless', 'ActiveAccessPoint')
+        freq = get(ap, NM + '.AccessPoint', 'Frequency')
+        band, channel = channel_for(int(freq))
+        config['802-11-wireless'].update(band=band, channel=dbus.UInt32(channel))
+        return
 
 
 def profile(settings, name):
     config = {
         'connection': {'id': 'DEX Labs Repeater', 'type': '802-11-wireless',
-                       'interface-name': name, 'autoconnect': False},
+                       'interface-name': name, 'autoconnect': False,
+                       'permissions': dbus.Array(['user:' + pwd.getpwuid(os.getuid()).pw_name + ':'],
+                                                 signature='s')},
         '802-11-wireless': {'ssid': dbus.ByteArray(settings['ssid'].encode()), 'mode': 'ap'},
         '802-11-wireless-security': {'key-mgmt': 'wpa-psk', 'proto': dbus.Array(['rsn'], signature='s'),
                                     'psk': settings['password']},
@@ -66,6 +99,7 @@ def run(settings):
                             ap=kind == 2 and get(path, DEVICE + '.Wireless', 'WirelessCapabilities') & 64))
     target = choose(devices, settings['device'])
     config = profile(settings, str(target['name']))
+    match_uplink(config, target, devices, get)
     if get(target['path'], DEVICE, 'State') != 30:
         raise ValueError('The selected interface is busy. Try again.')
     _, active, _ = manager.AddAndActivateConnection2(
@@ -92,7 +126,8 @@ if __name__ == '__main__':
         print(str(error) if type(error) is ValueError else 'Invalid system response.', flush=True)
         sys.exit(1)
     except dbus.DBusException:
-        sys.exit('NetworkManager unavailable or access denied.')
+        print('NetworkManager refused hotspot activation. Check sharing permissions and channel support.', flush=True)
+        sys.exit(1)
     except (OSError, subprocess.SubprocessError):
         print('Install iproute-tc to verify the speed limit.', flush=True)
         sys.exit(1)

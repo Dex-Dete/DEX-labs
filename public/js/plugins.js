@@ -22,7 +22,7 @@
   function settings(p) {
     const wifi = p.id === 'wifi-repeater';
     return `<form>
-      ${wifi ? '<p>Use Ethernet with a free Wi-Fi adapter, or Wi-Fi with a second adapter or separate AP interface. NetworkManager shares the host’s default route. Use 8–63 printable ASCII characters for the password. Leave the interface blank for automatic selection.</p>' : ''}
+      ${wifi ? '<p>Use Ethernet with a free Wi-Fi adapter, or Wi-Fi with a second adapter or separate AP interface. On Fedora, a compatible single adapter can use dexap0 after the one-time setup in docs/plugins.md. NetworkManager shares the host’s default route. Use 8–63 printable ASCII characters for the password. Leave the interface blank for automatic selection.</p>' : ''}
       <div class="plug-fields">${p.fields.map(f => {
         const value = p.values[f.key];
         const secret = f.type === 'password';
