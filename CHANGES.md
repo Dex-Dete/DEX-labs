@@ -1,3 +1,7 @@
+# DEX Labs v1.19.1 - Changes
+
+Open Plugins from any device signed in to your private DEX Labs site. You can enable, disable and configure installed plugins, including Wi-Fi Repeater on Linux, without opening localhost on the server. The usual login and same-origin protections still apply.
+
 # DEX Labs v1.19.0 - Changes
 
 **Plugins** lets you enable, disable and configure trusted local programs on Windows and Linux. Enabled plugins start with DEX Labs. Platform icons and (W), (L) or (W/L) labels show which hosts are supported. See [the plugin guide](https://github.com/Dex-Dete/DEX-labs/blob/v1.19.0/docs/plugins.md) for a working example.

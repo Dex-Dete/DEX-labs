@@ -767,6 +767,15 @@ test('first setup is restricted to the host or pinned HTTPS owner and sessions s
   instance.use(express.json());
   instance.use((req, res, next) => { req.headers.host = 'private.invalid'; next(); });
   access.install(instance);
+  const plugin = path.join(dir, 'extensions', 'remote-test');
+  fs.mkdirSync(plugin, { recursive: true });
+  fs.writeFileSync(path.join(plugin, 'plugin.json'), JSON.stringify({
+    name: 'Remote test', platforms: ['linux', 'win32'],
+    fields: [{ key: 'label', type: 'text', label: 'Label' }],
+  }));
+  fs.writeFileSync(path.join(plugin, 'index.js'),
+    "process.stdin.resume(); console.log('READY');");
+  instance.use('/api/plugins', require(path.join(sandbox, 'lib/plugins')).create().router);
   const origin = await listen(http.createServer(instance));
   let password = crypto.randomUUID().slice(0, 5);
   const headers = { 'Content-Type': 'application/json', 'x-forwarded-proto': 'https' };
@@ -779,6 +788,22 @@ test('first setup is restricted to the host or pinned HTTPS owner and sessions s
   assert.equal(result.status, 200);
   const value = result.headers.get('set-cookie');
   assert.match(value, /^__Host-dex=.*; Secure/);
+  // An ordinary signed-in device can manage plugins without the setup identity.
+  const remote = { ...headers, origin: 'https://private.invalid' };
+  delete remote['tailscale-user-login'];
+  const plugins = origin + '/api/plugins';
+  assert.equal((await fetch(plugins, { headers: remote })).status, 401);
+  remote.cookie = value.split(';')[0];
+  const list = await fetch(plugins, { headers: remote });
+  assert.equal(list.status, 200);
+  assert.ok((await list.json()).some(p => p.id === 'remote-test'));
+  const action = (name, from = remote.origin) => fetch(plugins + '/remote-test/' + name, {
+    method: 'POST', headers: { ...remote, origin: from }, body: JSON.stringify({ label: 'Phone' }),
+  });
+  assert.equal((await action('enable', 'https://other.invalid')).status, 403);
+  assert.equal((await (await action('save')).json()).values.label, 'Phone');
+  assert.equal((await (await action('enable')).json()).running, true);
+  assert.equal((await (await action('disable')).json()).running, false);
   const raw = fs.readFileSync(path.join(dir, 'account.json'), 'utf8');
   assert.ok(!raw.includes(password) && !raw.includes(value.split(';')[0].split('=')[1]));
   delete require.cache[require.resolve(file)];
