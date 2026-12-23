@@ -64,6 +64,15 @@ test('both web shells and every main router load without background jobs', async
   assert.equal(fs.existsSync(path.join(app, 'tools-youtube')), false);
 });
 
+test('directory and app start without network discovery or release popups', async () => {
+  const directory = await request('/app.js', 'GET', undefined, 200, landing);
+  const shell = await request('/js/app.js');
+  assert.doesNotMatch(directory, /api\/discover/);
+  assert.doesNotMatch(shell, /updates\/latest|events-banner|showBlockingModal/);
+  await request('/api/discover', 'GET', undefined, 404, landing);
+  await request('/api/settings/updates/latest', 'GET', undefined, 404);
+});
+
 test('fresh subject lists, concurrent writes and multipart attachment round trips', async () => {
   const subjects = await Promise.all(['Math', 'Physics'].map(name =>
     request('/api/subjects', 'POST', { name }, 201)));
@@ -140,6 +149,17 @@ test('study, recording and paper timers can pause, resume and cancel', async () 
   }
 });
 
+test('updates wait if any active session status cannot be read', async () => {
+  const study = require(path.join(app, 'lib/study-store'));
+  for (const key of ['getActive', 'getRecActive', 'getPaperActive']) {
+    const original = study[key];
+    try {
+      study[key] = async () => { throw Error('Unavailable'); };
+      assert.equal((await request('/api/busy', 'GET', undefined, 503)).busy, true);
+    } finally { study[key] = original; }
+  }
+});
+
 test('clock, scheduled tasks and landing site edits', async () => {
   const timer = await request('/api/timers', 'POST', { durationMs: 60000 }, 201);
   assert.equal((await request('/api/timers'))[0].id, timer.id);
@@ -168,6 +188,7 @@ test('retired endpoints are absent and stale navigation defaults recover', async
 test('first-run setup only needs AirDrop settings', async () => {
   const saved = await request('/api/settings', 'PUT', { airdropMaxUsageGB: 10, airdropAutoCopy: false });
   assert.equal(saved.setupComplete, true);
+  assert.equal((await request('/api/settings/subsystems')).setupComplete, true);
   for (const key of ['schedule', 'cctv', 'ytdownload', 'backup']) {
     assert.equal(fs.existsSync(path.join(app, 'data', key + '.json')), false);
   }
@@ -312,6 +333,41 @@ test('one-off Pomodoro excludes breaks and paused time without changing defaults
   assert.deepEqual(await store.getSettings(), defaults);
 });
 
+test('failed writes leave settings, clipboard and AirDrop caches unchanged', async () => {
+  const config = require(path.join(app, 'lib/config-store'));
+  const shares = require(path.join(app, 'lib/airdrop-store'));
+  const clips = require(path.join(app, 'lib/clips-store'));
+  const previous = config.get();
+  const beforeFiles = await shares.listActive();
+  const beforeClips = await clips.listActive();
+  const blocked = ['config', 'airdrop', 'clips'].map(key => path.join(app, 'data', key + '.json.tmp'));
+  blocked.forEach(dir => fs.mkdirSync(dir));
+  try {
+    assert.throws(() => config.set({ port: 6000 }));
+    assert.equal(config.get(), previous);
+    await assert.rejects(shares.addFiles([{ id: 'test', size: 1, expiresAt: Date.now() + 60000 }]));
+    await assert.rejects(clips.addClip({ text: 'test' }));
+    assert.deepEqual(await shares.listActive(), beforeFiles);
+    assert.deepEqual(await clips.listActive(), beforeClips);
+  } finally { blocked.forEach(dir => fs.rmdirSync(dir)); }
+});
+
+test('concurrent AirDrop uploads share a single storage limit', async () => {
+  const config = require(path.join(app, 'lib/config-store'));
+  const shares = require(path.join(app, 'lib/airdrop-store'));
+  const prior = config.get().airdropMaxUsageGB;
+  const entries = ['first', 'second'].map(id => ({ id, size: 800000, expiresAt: Date.now() + 60000 }));
+  try {
+    config.set({ airdropMaxUsageGB: 0.001 });
+    const results = await Promise.allSettled(entries.map(entry => shares.addFiles([entry])));
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+    assert.equal(results.find(r => r.status === 'rejected').reason.code, 'CAP');
+  } finally {
+    for (const entry of entries) await shares.removeById(entry.id);
+    config.set({ airdropMaxUsageGB: prior });
+  }
+});
+
 test('a failed write leaves saved sessions intact and the next edit works', () => {
   const { sessionFile } = require(path.join(app, 'lib/session-file'));
   const file = path.join(tmp, 'sessions.json');
@@ -355,7 +411,7 @@ test('invalid study lengths and task dates leave the app usable', async () => {
 });
 
 test('anonymous devices cannot read data, write settings, or claim an existing password', async () => {
-  for (const [origin, url] of [[main, '/api/subjects'], [main, '/api/snapshots'], [main, '/api/sbm/stats'], [landing, '/api/sites'], [landing, '/api/discover']]) {
+  for (const [origin, url] of [[main, '/api/subjects'], [main, '/api/snapshots'], [main, '/api/sbm/stats'], [landing, '/api/sites']]) {
     assert.equal((await fetch(origin + url)).status, 401);
   }
   assert.match(await (await fetch(main)).text(), /Private access/);

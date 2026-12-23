@@ -1,25 +1,3 @@
-// Study subsystem. Fully self-contained, same isolation pattern as
-// airdrop.js/timers.js - own toast/api helpers, own state,
-// no references to any other subsystem's code or data.
-//
-// 3 menus (like Clock's Timer/Alarm/Stopwatch tab shell):
-//   Study    - manage subjects, start/run a focus session (Stopwatch or
-//              Pomodoro), stop & save it.
-//   Stats    - hours studied per subject (pie + bar), total sessions,
-//              and how many days this year were Studied / Slept / Did
-//              nothing.
-//   Calendar - a "every day of the year" heatmap, each day colored by
-//              the subject you spent the most time on that day.
-//
-// The active session is server-authoritative (lib/study-store.js) -
-// this page polls it every second and derives everything it shows
-// (remaining time, current Pomodoro phase, etc.) from what the server
-// returns, the same way timers.js does for Clock's Timer/Alarm/
-// Stopwatch. Pomodoro study/rest length settings are edited here but
-// persisted forever on the server (data/study.json) - see the big
-// comment above setSettings() in lib/study-store.js for exactly why
-// changing them can never retroactively change a session already
-// running or already saved.
 (() => {
   const toastEl = document.getElementById('toast');
   let pollTimer = null;
@@ -232,23 +210,15 @@
   // ---------------- Tab menu shell ----------------
 
   const TABS = [
-    { id: 'study', label: '📖 Study' },
-    // v1.2.1: new tab, right after Study - a plain manual timer (pick a
-    // subject, start, stop) for time spent watching recorded lectures/
-    // videos, using the exact same subjects list as Study (no separate
-    // subject list/add-subject UI here - see renderRecSubjectPicker()).
-    { id: 'rec', label: '🎥 Rec' },
-    // v1.3.7: third tab, same shape as Rec - a plain manual timer for
-    // time spent on past papers / exam papers. Shares Study's subjects
-    // list and is tracked as genuinely separate data (paperSessions).
-    { id: 'paper', label: '📝 Paper' },
-    { id: 'stats', label: '📊 Stats' },
-    { id: 'calendar', label: '🗓 Calendar' },
+    { id: 'study', label: 'Study' },
+    { id: 'rec', label: 'Rec' },
+    { id: 'paper', label: 'Paper' },
+    { id: 'stats', label: 'Stats' },
+    { id: 'calendar', label: 'Calendar' },
   ];
 
   function renderShell(tab) {
-    const crumbs = document.getElementById('crumbs');
-    crumbs.innerHTML = `<span>Study</span><span> / </span><span>${escapeHtml(TABS.find((t) => t.id === tab).label.replace(/^\S+\s/, ''))}</span>`;
+    document.getElementById('crumbs').replaceChildren();
     const view = document.getElementById('view');
     view.innerHTML = `
       <h1 class="page-title">Study</h1>
@@ -283,6 +253,7 @@
       body.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
       return;
     }
+    if (!body.isConnected) return;
     const { subjects } = list;
     body.innerHTML = `
       <div class="study-subjects-grid" id="study-subjects-grid"></div>
@@ -297,7 +268,6 @@
         const card = elFromHtml(`
           <div class="study-subject-card" data-id="${s.id}" style="border-left-color:${color}">
             <div class="study-subject-name">${escapeHtml(s.name)}</div>
-            <div class="study-subject-total">Click to start studying</div>
             <button class="study-subject-del-btn" data-id="${s.id}" title="Delete subject">✕</button>
             <label class="study-subject-swatch" title="Pick a chart color for this subject" style="background:${color}">
               <input type="color" class="study-subject-color-input" data-id="${s.id}" value="${color}" />
@@ -316,7 +286,7 @@
           try {
             await api(`/api/study/subjects/${s.id}/color`, { method: 'PUT', body: { color: e.target.value } });
             showToast('Color saved');
-            renderSubjectPicker();
+            if (card.isConnected) renderSubjectPicker();
           } catch (err) { showToast(err.message); }
         });
         card.querySelector('.study-subject-del-btn').addEventListener('click', async (e) => {
@@ -324,7 +294,7 @@
           if (!confirm(`Delete "${s.name}"? Past study sessions logged under it are kept.`)) return;
           try {
             await api(`/api/study/subjects/${s.id}`, { method: 'DELETE' });
-            renderSubjectPicker();
+            if (card.isConnected) renderSubjectPicker();
           } catch (err) { showToast(err.message); }
         });
         grid.appendChild(card);
@@ -540,214 +510,71 @@
     pollTimer = setTimeout(refresh, 1000);
   }
 
-  // ================= REC tab (v1.2.1) =================
-  //
-  // A plain manual timer against Study's existing subjects list - pick
-  // a subject, start, stop, it logs the duration (same mechanic as
-  // Study's Stopwatch mode). Deliberately no Pomodoro option, no "add
-  // subject" UI, and no per-subject color picker here - subjects
-  // (including their color) are managed entirely from the Study tab;
-  // Rec only ever reads that same list. Backed by
-  // GET/POST /api/study/rec/active... (lib/study-store.js's separate
-  // recSessions/activeRecSession - see its header comment for why this
-  // is kept fully independent of Study's own session tracking).
+  // Rec and Paper use the same picker and form, but separate session endpoints.
+  function renderTimedTab(kind) {
+    const prefix = kind === 'rec' ? 'rec' : 'ppr';
+    const title = kind === 'rec' ? 'Recording' : 'Paper';
+    const base = '/api/study/' + kind;
+    return renderSession(kind, prefix, picker);
 
-  function renderRecTab() {
-    return renderSession('rec', 'rec', renderRecSubjectPicker);
-  }
-
-  function renderManualRecForm(list) {
-    const today = localTodayStr();
-    return `
-      <div class="panel" style="margin-top:18px">
-        <h3>Manual entry</h3>
-        <div class="study-page-sub" style="margin-top:-8px">Add time for a recording you forgot to track.</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
-          <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
-            Subject
-            <select id="rec-manual-subject" style="padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin);min-width:140px">
-              ${SubjectFolders.options(list, escapeHtml)}
-            </select>
-          </label>
-          <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
-            Date
-            <input type="date" id="rec-manual-date" value="${today}" style="padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin)" />
-          </label>
-          <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
-            Hours
-            <input type="number" id="rec-manual-hours" min="0" max="24" value="0" style="width:60px;padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin)" />
-          </label>
-          <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
-            Minutes
-            <input type="number" id="rec-manual-minutes" min="1" max="59" value="30" style="width:60px;padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin)" />
-          </label>
-          <button class="btn" id="rec-manual-save-btn">Save</button>
-        </div>
-        <div id="rec-manual-error" style="margin-top:8px"></div>
-      </div>
-    `;
-  }
-
-  async function renderRecSubjectPicker() {
-    const body = document.getElementById('study-tab-body');
-    let list;
-    try {
-      list = await api('/api/study/subject-folders');
-    } catch (e) {
-      body.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
-      return;
-    }
-    const { subjects } = list;
-    body.innerHTML = `
-      <div class="study-rec-scope">
-        <div class="study-page-sub">Pick a subject to start timing a recording. Subjects (and their colors) are managed from the Study tab.</div>
-        <div class="study-subjects-grid" id="rec-subjects-grid"></div>
-        ${subjects.length > 0 ? renderManualRecForm(list) : ''}
-      </div>
-    `;
-    const grid = document.getElementById('rec-subjects-grid');
-    if (subjects.length === 0) {
-      grid.innerHTML = `<div class="empty-state">No subjects yet - add one from the Study tab first.</div>`;
-      SubjectFolders.mount(grid, list, '/api/study', api, renderRecSubjectPicker, showToast);
-      return;
-    }
-    subjects.forEach((s) => {
-      const color = colorForSubject(s);
-      const card = elFromHtml(`
-        <div class="study-subject-card" data-id="${s.id}" style="border-left-color:${color}">
-          <div class="study-subject-name">${escapeHtml(s.name)}</div>
-          <div class="study-subject-total">Click to start watching</div>
-        </div>
-      `);
-      card.addEventListener('click', async () => {
+    async function picker() {
+      const body = document.getElementById('study-tab-body');
+      let list;
+      try { list = await api('/api/study/subject-folders'); }
+      catch (e) { body.textContent = e.message; return; }
+      if (!body.isConnected) return;
+      body.innerHTML = `
+        <div class="study-${kind}-scope">
+          <div class="study-subjects-grid" id="${prefix}-subjects-grid"></div>
+          <details class="manual-time panel" ${list.subjects.length ? '' : 'hidden'}>
+            <summary>Add time manually</summary>
+            <form>
+              <label>Subject<select name="subjectId" required>${SubjectFolders.options(list, escapeHtml)}</select></label>
+              <label>Date<input name="date" type="date" value="${localTodayStr()}" required></label>
+              <label>Hours<input name="hours" type="number" min="0" max="24" value="0" required></label>
+              <label>Minutes<input name="minutes" type="number" min="0" max="59" value="30" required></label>
+              <button class="btn">Save</button>
+              <div role="alert"></div>
+            </form>
+          </details>
+        </div>`;
+      const grid = body.querySelector('.study-subjects-grid');
+      if (!list.subjects.length) grid.innerHTML = '<div class="empty-state">Add a subject in Study first.</div>';
+      for (const subject of list.subjects) {
+        const card = elFromHtml(`
+          <div class="study-subject-card" data-id="${subject.id}" style="border-left-color:${colorForSubject(subject)}">
+            <div class="study-subject-name">${escapeHtml(subject.name)}</div>
+          </div>`);
+        card.onclick = async () => {
+          try {
+            await api(base + '/active/start', { method: 'POST', body: { subjectId: subject.id } });
+            if (card.isConnected) renderTimedTab(kind);
+          } catch (e) { showToast(e.message); }
+        };
+        grid.append(card);
+      }
+      SubjectFolders.mount(grid, list, '/api/study', api, picker, showToast);
+      const form = body.querySelector('.manual-time form');
+      const button = form.querySelector('button');
+      const error = form.querySelector('[role=alert]');
+      form.onsubmit = async e => {
+        e.preventDefault();
+        if (button.disabled) return;
+        const { subjectId, date, hours, minutes } = Object.fromEntries(new FormData(form));
+        const durationMs = (Number(hours) * 60 + Number(minutes)) * 60000;
+        if (durationMs < 60000 || durationMs > 86400000) {
+          error.textContent = 'Enter between 1 minute and 24 hours.';
+          return;
+        }
+        error.textContent = '';
+        button.disabled = true;
         try {
-          await api('/api/study/rec/active/start', { method: 'POST', body: { subjectId: s.id } });
-          if (card.isConnected) renderRecTab();
-        } catch (e) { showToast(e.message); }
-      });
-      grid.appendChild(card);
-    });
-    SubjectFolders.mount(grid, list, '/api/study', api, renderRecSubjectPicker, showToast);
-    const saveBtn = document.getElementById('rec-manual-save-btn');
-    if (saveBtn) {
-      saveBtn.addEventListener('click', async () => {
-        const errBox = document.getElementById('rec-manual-error');
-        errBox.innerHTML = '';
-        const subjectId = document.getElementById('rec-manual-subject').value;
-        const date = document.getElementById('rec-manual-date').value;
-        const hours = parseInt(document.getElementById('rec-manual-hours').value, 10) || 0;
-        const minutes = parseInt(document.getElementById('rec-manual-minutes').value, 10) || 0;
-        const durationMs = (hours * 60 + minutes) * 60000;
-        if (durationMs < 60000) { errBox.innerHTML = '<div class="add-error">Minimum duration is 1 minute.</div>'; return; }
-        try {
-          await api('/api/study/rec/manual', { method: 'POST', body: { subjectId, date, durationMs } });
-          showToast('Rec entry saved');
-        } catch (e) { showToast(e.message); }
-      });
-    }
-  }
-
-  // ================= PAPER tab (v1.3.7) =================
-  //
-  // A third plain manual timer, exactly like Rec: pick a subject, start,
-  // stop, it logs the duration against Study's existing subjects list.
-  // Deliberately no Pomodoro option, no "add subject" UI, and no
-  // per-subject color picker here (all managed from the Study tab), same
-  // as Rec. Backed by GET/POST /api/study/paper/active...
-  // (lib/study-store.js's separate paperSessions/activePaperSession).
-
-  function renderManualPaperForm(list) {
-    const today = localTodayStr();
-    return `
-      <div class="panel" style="margin-top:18px">
-        <h3>Manual entry</h3>
-        <div class="study-page-sub" style="margin-top:-8px">Add time for a past paper you forgot to track.</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
-          <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
-            Subject
-            <select id="ppr-manual-subject" style="padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin);min-width:140px">
-              ${SubjectFolders.options(list, escapeHtml)}
-            </select>
-          </label>
-          <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
-            Date
-            <input type="date" id="ppr-manual-date" value="${today}" style="padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin)" />
-          </label>
-          <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
-            Hours
-            <input type="number" id="ppr-manual-hours" min="0" max="24" value="0" style="width:60px;padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin)" />
-          </label>
-          <label style="display:flex;flex-direction:column;gap:3px;font-size:0.82rem;font-weight:600;color:var(--ink-soft)">
-            Minutes
-            <input type="number" id="ppr-manual-minutes" min="1" max="59" value="30" style="width:60px;padding:9px 10px;border-radius:7px;border:1.5px solid var(--margin)" />
-          </label>
-          <button class="btn" id="ppr-manual-save-btn">Save</button>
-        </div>
-        <div id="ppr-manual-error" style="margin-top:8px"></div>
-      </div>
-    `;
-  }
-
-  function renderPaperTab() {
-    return renderSession('paper', 'ppr', renderPaperSubjectPicker);
-  }
-
-  async function renderPaperSubjectPicker() {
-    const body = document.getElementById('study-tab-body');
-    let list;
-    try {
-      list = await api('/api/study/subject-folders');
-    } catch (e) {
-      body.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
-      return;
-    }
-    const { subjects } = list;
-    body.innerHTML = `
-      <div class="study-paper-scope">
-        <div class="study-page-sub">Pick a subject to start timing a past paper. Subjects (and their colors) are managed from the Study tab.</div>
-        <div class="study-subjects-grid" id="ppr-subjects-grid"></div>
-        ${subjects.length > 0 ? renderManualPaperForm(list) : ''}
-      </div>
-    `;
-    const grid = document.getElementById('ppr-subjects-grid');
-    if (subjects.length === 0) {
-      grid.innerHTML = `<div class="empty-state">No subjects yet - add one from the Study tab first.</div>`;
-      SubjectFolders.mount(grid, list, '/api/study', api, renderPaperSubjectPicker, showToast);
-      return;
-    }
-    subjects.forEach((s) => {
-      const color = colorForSubject(s);
-      const card = elFromHtml(`
-        <div class="study-subject-card" data-id="${s.id}" style="border-left-color:${color}">
-          <div class="study-subject-name">${escapeHtml(s.name)}</div>
-          <div class="study-subject-total">Click to start a paper</div>
-        </div>
-      `);
-      card.addEventListener('click', async () => {
-        try {
-          await api('/api/study/paper/active/start', { method: 'POST', body: { subjectId: s.id } });
-          if (card.isConnected) renderPaperTab();
-        } catch (e) { showToast(e.message); }
-      });
-      grid.appendChild(card);
-    });
-    SubjectFolders.mount(grid, list, '/api/study', api, renderPaperSubjectPicker, showToast);
-    const saveBtn = document.getElementById('ppr-manual-save-btn');
-    if (saveBtn) {
-      saveBtn.addEventListener('click', async () => {
-        const errBox = document.getElementById('ppr-manual-error');
-        errBox.innerHTML = '';
-        const subjectId = document.getElementById('ppr-manual-subject').value;
-        const date = document.getElementById('ppr-manual-date').value;
-        const hours = parseInt(document.getElementById('ppr-manual-hours').value, 10) || 0;
-        const minutes = parseInt(document.getElementById('ppr-manual-minutes').value, 10) || 0;
-        const durationMs = (hours * 60 + minutes) * 60000;
-        if (durationMs < 60000) { errBox.innerHTML = '<div class="add-error">Minimum duration is 1 minute.</div>'; return; }
-        try {
-          await api('/api/study/paper/manual', { method: 'POST', body: { subjectId, date, durationMs } });
-          showToast('Paper entry saved');
-        } catch (e) { showToast(e.message); }
-      });
+          await api(base + '/manual', { method: 'POST', body: { subjectId, date, durationMs } });
+          form.closest('details').open = false;
+          showToast(title + ' saved');
+        } catch (e) { error.textContent = e.message; }
+        finally { button.disabled = false; }
+      };
     }
   }
 
@@ -915,9 +742,9 @@
     return `
       <div class="study-stat-summary">
         <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(day.overallMs)}</div><div class="study-stat-tile-label">Total (Study + Rec + Paper)</div></div>
-        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(day.studyOverallMs)}</div><div class="study-stat-tile-label">📖 Study</div></div>
-        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(day.recOverallMs)}</div><div class="study-stat-tile-label">🎥 Rec</div></div>
-        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(day.paperOverallMs || 0)}</div><div class="study-stat-tile-label">📝 Paper</div></div>
+        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(day.studyOverallMs)}</div><div class="study-stat-tile-label">Study</div></div>
+        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(day.recOverallMs)}</div><div class="study-stat-tile-label">Rec</div></div>
+        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(day.paperOverallMs || 0)}</div><div class="study-stat-tile-label">Paper</div></div>
         <div class="study-stat-tile"><div class="study-stat-tile-value">${day.sessionCount}</div><div class="study-stat-tile-label">Sessions</div></div>
       </div>
       <div class="study-stats-col">
@@ -965,6 +792,7 @@
       sub.innerHTML = `<div class="empty-state">Could not load: ${escapeHtml(e.message)}</div>`;
       return;
     }
+    if (!sub.isConnected) return;
     sub.innerHTML = `
       <div class="study-page-sub">${todayStr}</div>
       ${buildDayStatsHtml(day, 'today')}
@@ -987,6 +815,7 @@
       return;
     }
 
+    if (!sub.isConnected) return;
     sub.innerHTML = `
       <div class="study-year-nav">
         <button id="study-stats-prev-year">◀</button>
@@ -995,9 +824,9 @@
       </div>
       <div class="study-stat-summary">
         <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(stats.overallMs)}</div><div class="study-stat-tile-label">Total (Study + Rec + Paper)</div></div>
-        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(stats.studyOverallMs)}</div><div class="study-stat-tile-label">📖 Study</div></div>
-        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(stats.recOverallMs)}</div><div class="study-stat-tile-label">🎥 Rec</div></div>
-        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(stats.paperOverallMs || 0)}</div><div class="study-stat-tile-label">📝 Paper</div></div>
+        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(stats.studyOverallMs)}</div><div class="study-stat-tile-label">Study</div></div>
+        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(stats.recOverallMs)}</div><div class="study-stat-tile-label">Rec</div></div>
+        <div class="study-stat-tile"><div class="study-stat-tile-value">${fmtHoursShort(stats.paperOverallMs || 0)}</div><div class="study-stat-tile-label">Paper</div></div>
         <div class="study-stat-tile"><div class="study-stat-tile-value">${stats.studiedDays}</div><div class="study-stat-tile-label">Days studied</div></div>
       </div>
       <div class="study-stats-cols">
@@ -1089,6 +918,7 @@
   }
 
   async function renderCalendarTab() {
+    if (!document.querySelector('#study-tabs [data-tab="calendar"].active')) return;
     const body = document.getElementById('study-tab-body');
     body.innerHTML = `<div class="empty-state">Loading…</div>`;
     await loadChartFilters();
@@ -1106,6 +936,7 @@
     // bottom form below have the data they need. Failures are tolerated -
     // the calendar itself still renders.
     try { todosCache = await api('/api/todos'); } catch (e) { /* keep last cache */ }
+    if (!body.isConnected) return;
     const todosDoneByDate = {};
     for (const t of todosCache.todos) {
       if (t.done && t.doneAt) todosDoneByDate[t.doneAt] = (todosDoneByDate[t.doneAt] || 0) + 1;
@@ -1142,7 +973,7 @@
         <span class="study-year-label">${calendarYear}</span>
         <button id="study-cal-next-year">▶</button>
       </div>
-      <div class="study-page-sub">Each day is colored by the subject(s) you spent the most time on - when two subjects tie for the top (e.g. 2h Literature and 2h Geography), the day's box is split into both colors. Hover a day to see which subject is done most; click it for the full breakdown. Days with a completed to-do show a green dot.</div>
+      <div class="study-page-sub">Select a day for details. Colors show the most studied subjects. A green dot marks completed tasks.</div>
       <div class="study-heatmap-scroll">
         <div class="study-heatmap-months">${monthLabels.map((l) => `<div>${l}</div>`).join('')}</div>
         <div class="study-heatmap-body">
@@ -1239,6 +1070,7 @@
   // one-line quick-add that schedules straight onto this date.
   async function renderDaylogPanel() {
     const panel = document.getElementById('study-daylog-panel');
+    if (!panel) return;
     if (!selectedDay) { panel.innerHTML = ''; return; }
     const date = selectedDay.date;
     panel.innerHTML = `<div class="empty-state">Loading…</div>`;
@@ -1254,7 +1086,7 @@
     }
     // Selection may have changed (or been cleared) while this was in
     // flight - don't clobber whatever's now showing with a stale reply.
-    if (!selectedDay || selectedDay.date !== date) return;
+    if (!panel.isConnected || !selectedDay || selectedDay.date !== date) return;
 
     const doneToday = todosCache.todos.filter((t) => t.done && t.doneAt === date);
     const dueToday = todosCache.todos.filter((t) => !t.done && t.dueDate === date);
@@ -1314,7 +1146,7 @@
       });
       const checkBtn = row.querySelector('.study-todo-check');
       if (checkBtn) checkBtn.addEventListener('click', async () => {
-        try { await api(`/api/todos/${id}`, { method: 'PATCH', body: { done: true } }); showToast('Ticked off ✅'); renderCalendarTab(); } catch (e) { showToast(e.message); }
+        try { await api(`/api/todos/${id}`, { method: 'PATCH', body: { done: true } }); showToast('Task completed'); renderCalendarTab(); } catch (e) { showToast(e.message); }
       });
       const delBtn = row.querySelector('.study-todo-del');
       if (delBtn) delBtn.addEventListener('click', async () => {
@@ -1381,8 +1213,7 @@
     const tab = TABS.some((t) => t.id === subview) ? subview : 'study';
     renderShell(tab);
     if (tab === 'study') await renderStudyTab();
-    else if (tab === 'rec') await renderRecTab();
-    else if (tab === 'paper') await renderPaperTab();
+    else if (tab === 'rec' || tab === 'paper') await renderTimedTab(tab);
     else if (tab === 'stats') await renderStatsTab();
     else if (tab === 'calendar') await renderCalendarTab();
     retriggerTabAnim();

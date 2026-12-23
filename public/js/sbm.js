@@ -1,17 +1,9 @@
-// Standby Mode (SBM) - v1.3.0's new subsystem. Registered as an
-// ordinary subsystem tab (confirmed with the user, not a separate
-// full-screen "mode") - uses the generic window.DexSubsystems fallback
-// in app.js's route(). See
-// lib/subsystems-registry.js for the registry entry.
-//
-// Deliberately reads its live data from the SAME endpoints their owning
-// subsystems already use (Study's /api/study/active + /rec/active,
-// Events' /api/events/upcoming) rather than duplicating any of that
-// logic here - the brief was explicit that the live clock has to mirror
-// the real running session/timer, not be a second independent one.
+// Standby mirrors the server sessions also shown in the header.
 (() => {
   const toastEl = document.getElementById('toast');
   let pollHandles = [];
+  let generation = 0;
+  let liveRequest = 0;
   let creature = null;
 
   function escapeHtml(s) {
@@ -48,6 +40,8 @@
   }
 
   function stopAllPolling() {
+    generation++;
+    liveRequest++;
     pollHandles.forEach((h) => clearInterval(h));
     pollHandles = [];
     if (creature) { creature.destroy(); creature = null; }
@@ -88,31 +82,25 @@
     if (ampmEl) ampmEl.textContent = ampm;
   }
 
-  // ---------------- Live Study/Rec clock mirror ----------------
-  // Absent entirely (no placeholder) when nothing is running - only
-  // shows a section at all once Study or Rec actually has an active
-  // session, mirroring pause/resume/stop through the real
-  // /api/study/... endpoints so it's the same session, not a second
-  // timer racing alongside it.
   async function pollLiveSession() {
     const wrap = document.getElementById('sbm-live-session');
-    if (!wrap) return;
-    let studySession = null;
-    let recSession = null;
-    try { studySession = await api('/api/study/active'); } catch (e) { /* ignore */ }
-    try { recSession = await api('/api/study/rec/active'); } catch (e) { /* ignore */ }
-
-    const session = studySession || recSession;
-    const isRec = !studySession && !!recSession;
-
+    if (!wrap || document.hidden || wrap.querySelector('button:disabled')) return;
+    const request = ++liveRequest;
+    let live;
+    try { live = await api('/api/study/live'); } catch { return; }
+    if (request !== liveRequest || !wrap.isConnected) return;
+    const kind = ['study', 'rec', 'paper'].find(key => live[key]);
+    wrap.dataset.kind = kind || '';
+    window.dispatchEvent(new CustomEvent('dex-live', { detail: live }));
+    const session = live[kind];
     if (!session) {
       wrap.style.display = 'none';
       wrap.innerHTML = '';
       return;
     }
     wrap.style.display = '';
-    const base = isRec ? '/api/study/rec/active' : '/api/study/active';
-    const label = isRec ? 'Rec' : 'Study';
+    const base = kind === 'study' ? '/api/study/active' : '/api/study/' + kind + '/active';
+    const label = { study: 'Study', rec: 'Rec', paper: 'Paper' }[kind];
     wrap.innerHTML = `
       <div class="sbm-live-label">${label} - ${escapeHtml(session.subjectName)}</div>
       <div class="sbm-live-time">${fmtHMS(session.elapsedMs)}</div>
@@ -123,18 +111,23 @@
         <button class="btn sbm-live-btn sbm-live-stop" id="sbm-live-stop">Finish</button>
       </div>
     `;
-    const pauseBtn = document.getElementById('sbm-live-pause');
-    const resumeBtn = document.getElementById('sbm-live-resume');
-    const stopBtn = document.getElementById('sbm-live-stop');
-    if (pauseBtn) pauseBtn.addEventListener('click', async () => {
-      try { await api(`${base}/pause`, { method: 'POST' }); pollLiveSession(); } catch (e) { showToast(e.message); }
-    });
-    if (resumeBtn) resumeBtn.addEventListener('click', async () => {
-      try { await api(`${base}/resume`, { method: 'POST' }); pollLiveSession(); } catch (e) { showToast(e.message); }
-    });
-    if (stopBtn) stopBtn.addEventListener('click', async () => {
-      try { await api(`${base}/finish`, { method: 'POST' }); pollLiveSession(); } catch (e) { showToast(e.message); }
-    });
+    for (const button of wrap.querySelectorAll('button')) {
+      button.onclick = async () => {
+        if (button.disabled || !button.isConnected) return;
+        liveRequest++;
+        for (const control of wrap.querySelectorAll('button')) control.disabled = true;
+        const action = button.id === 'sbm-live-stop' ? 'finish' : session.running ? 'pause' : 'resume';
+        try {
+          await api(base + '/' + action, { method: 'POST', body: { sessionId: session.id } });
+        } catch (e) { showToast(e.message); }
+        finally {
+          if (wrap.isConnected) {
+            for (const control of wrap.querySelectorAll('button')) control.disabled = false;
+            pollLiveSession();
+          }
+        }
+      };
+    }
   }
 
   // ---------------- Events section ----------------
@@ -207,15 +200,13 @@
   }
 
   // ---------------- Science fact section ----------------
-  let lastFactText = null;
   async function loadFact() {
     const el = document.getElementById('sbm-fact');
     if (!el) return;
     try {
       const fact = await api('/api/sbm/fact');
-      if (fact.text === lastFactText) return;
-      lastFactText = fact.text;
-      el.innerHTML = `<div class="sbm-section-title">Did you know?</div><div class="sbm-fact-text">${escapeHtml(fact.text)}</div>`;
+      if (!el.isConnected || el.textContent === fact.text) return;
+      el.innerHTML = `<div class="sbm-fact-text">${escapeHtml(fact.text)}</div>`;
     } catch (e) { /* not critical */ }
   }
 
@@ -424,6 +415,7 @@
 
   async function render() {
     stopAllPolling();
+    const current = generation;
     const crumbs = document.getElementById('crumbs');
     crumbs.innerHTML = `<span>Standby Mode</span>`;
     const view = document.getElementById('view');
@@ -431,6 +423,7 @@
     let sbmSettings = { sbmStatsEnabled: true, sbmClockFormat: '24', sbmUltraGraphics: false, sbmCreatureEnabled: true, sbmCreatureSize: 5, sbmTodosEnabled: true };
     try { sbmSettings = await api('/api/settings/sbm'); } catch (e) { /* use defaults */ }
 
+    if (current !== generation) return;
     view.innerHTML = `
       <div class="sbm-root${sbmSettings.sbmUltraGraphics ? ' sbm-ultra' : ''}" id="sbm-creature-container">
         <div class="sbm-clock-wrap">

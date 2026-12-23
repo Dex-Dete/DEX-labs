@@ -20,11 +20,6 @@
     } finally { clearTimeout(timeout); }
   }
 
-  async function isSetupComplete() {
-    try { return !!(await request('')).setupComplete; }
-    catch { return true; } // A network failure should not block other tools.
-  }
-
   function select(id, title, options, current) {
     return `<label class="pref-field">${title}<select id="${id}" name="${id}">${options.map(([key, label]) =>
       `<option value="${escape(key)}" ${String(key) === String(current) ? 'selected' : ''}>${escape(label)}</option>`
@@ -205,5 +200,5 @@
     buttons.forEach(button => { button.onclick = () => show(button.dataset.section); });
     show(firstRun ? 'air' : 'theme');
   }
-  window.Settings = { render, isSetupComplete };
+  window.Settings = { render };
 })();

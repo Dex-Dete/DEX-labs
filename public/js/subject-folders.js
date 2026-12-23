@@ -9,8 +9,11 @@ window.SubjectFolders = (() => {
   }
 
   function options(list, escape) {
-    return groups(list).map(({ id, name, items }) => {
-      const choices = items.map(s => `<option value="${escape(s.id)}">${escape(s.name)}</option>`).join('');
+    const preferred = selected.get('/api/study');
+    const sections = groups(list);
+    const first = sections.find(g => g.id === preferred)?.items[0];
+    return sections.map(({ id, name, items }) => {
+      const choices = items.map(s => `<option value="${escape(s.id)}"${s === first ? ' selected' : ''}>${escape(s.name)}</option>`).join('');
       return id && choices ? `<optgroup label="${escape(name)}">${choices}</optgroup>` : choices;
     }).join('');
   }
@@ -140,7 +143,7 @@ window.SubjectFolders = (() => {
     } else {
       shelf.remove();
       heading.remove();
-      panel.querySelector('h2').textContent = 'Subjects';
+      panel.querySelector('h2').remove();
     }
 
     const cards = new Map([...grid.children].map(card => [card.dataset.id, card]));

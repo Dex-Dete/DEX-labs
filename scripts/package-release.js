@@ -12,7 +12,7 @@ const name = 'DEX-Labs-v' + version.replaceAll('.', '_');
 const files = [
   'README.md', 'LINUX-README.md', 'package.json', 'package-lock.json', 'server.js', 'db.js',
   'lib', 'routes', 'public', 'landing-page', 'linux', 'test', 'docs/stabilization.md', 'docs/printer.md',
-  'inspect-playlist.js', 'test-playlist.js', '*.bat', '*.sh', 'tray.py', 'tray-icon.ico',
+  'test-playlist.js', '*.bat', '*.sh', 'tray.py', 'tray-icon.ico',
   'run-hidden.vbs', 'apply-update.ps1', 'create-shortcuts.ps1', 'generate-icon.ps1',
   'generate-pwa-icons.ps1', 'register-admin-autostart.ps1', 'stop-managed.ps1', 'tray.ps1',
 ];

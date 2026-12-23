@@ -1,56 +1,10 @@
-// DEX Labs "Landing Page" - v1.1.3 (standalone), integrated into the
-// main app's lifecycle as of v1.1.4
-//
-// WHAT THIS IS AND WHY IT'S A SEPARATE PROCESS/PORT (BUT NOT A SEPARATE
-// PROGRAM ANYMORE)
-// -----------------------------------------------------
-// A tiny, standalone, zero-dependency web page that sits on port 80 (the
-// browser's default HTTP port - the one you get when you type just an
-// IP address with no ":port" at all) and lists whatever other websites
-// are running on this same computer, each with its own port, so someone
-// on the WiFi can find and open them without needing to already know
-// DEX Labs' own port (3002) or anyone else's.
-//
-// v1.1.3 shipped this as a fully separate program (own install/start/
-// stop `.bat` files, own manual setup step). v1.1.4 folds it into DEX
-// Labs' normal lifecycle - tray.ps1's Start-DexLandingPage/
-// Stop-DexLandingPage now start and stop this alongside the main Node
-// server automatically, and request the one Windows permission it needs
-// (opening the firewall for port 80) itself, the first time it's ever
-// needed on a given machine. No more separate install step - if DEX
-// Labs is installed/running, this is too (unless deliberately turned
-// off from the tray menu).
-//
-// It's still its OWN Node process and OWN port, though, on purpose -
-// this file itself, this port, this file's own data
-// (landing-page/data/sites.json) haven't changed. Two reasons that
-// separation still matters even though it's now managed by the same
-// tray app:
-//   1. This page needs to keep working even if DEX Labs' own server
-//      (port 3002) is stopped, mid-update, or has crashed - it's the
-//      front door people hit first, often specifically BECAUSE
-//      something else on 3002 isn't answering.
-//   2. Port 80 and port 3002 are unrelated concerns with unrelated
-//      failure modes (see the port-80-in-use guidance in the error
-//      handler below) - mixing them into one process means a problem
-//      with one can take down the other for no good reason.
-//
-// No npm dependencies at all (plain 'http'/'fs'/'path'/'net'/'url' -
-// all built into Node) - same "don't add anything that can fail to
-// install" philosophy as the rest of this project (see
-// PROJECT_BRIEFING.md's "why no native npm tray package").
-//
-// See landing-page/README.md for the port-80-is-taken troubleshooting
-// steps and everything about how the site list works, and
-// PROJECT_BRIEFING.md's v1.1.4 section for exactly how tray.ps1 manages
-// this process's lifecycle now.
+// Optional directory and same-origin proxy for DEX Labs.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
 const { URL } = require('url');
 const sitesStore = require('./lib/sites-store');
-const discover = require('./lib/discover');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const OWN_CONFIG_PATH = path.join(__dirname, 'data', 'landing-config.json');
@@ -181,22 +135,11 @@ const server = http.createServer(async (req, res) => {
     if (!access.accept(req, res, true)) return;
     if (pathname.startsWith('/auth/')) return forward(req, res);
     if (!access.authorized(req)) return access.lock(req, res);
+    if (pathname === '/api/discover') return sendJson(res, 404, { error: 'Discovery retired.' });
     if (pathname === '/app' || pathname === '/sw.js' || pathname === '/manifest.json' ||
         /^\/(css|js|icons)\//.test(pathname) ||
-        (pathname.startsWith('/api/') && !/^\/api\/(sites|discover)(\/|$)/.test(pathname))) {
+        (pathname.startsWith('/api/') && !/^\/api\/sites(\/|$)/.test(pathname))) {
       return forward(req, res);
-    }
-
-    // Runs one full LAN scan pass and returns whatever's currently
-    // reachable. Deliberately synchronous-per-request rather than a
-    // server-side background loop with caching - the frontend itself
-    // drives the every-few-seconds cadence (see public/app.js), and a
-    // single scan of a typical home /24 takes on the order of a few
-    // seconds, so there's no real benefit to caching here and it keeps
-    // this endpoint simple and always-fresh.
-    if (pathname === '/api/discover' && req.method === 'GET') {
-      const result = await discover.scanNetwork(url.searchParams.get('subnet') || undefined);
-      return sendJson(res, 200, result);
     }
 
     // ---- API ----

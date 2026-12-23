@@ -16,6 +16,8 @@
 (() => {
   const toastEl = document.getElementById('toast');
   let generation = 0;
+  let filesRequest = 0;
+  let clipsRequest = 0;
   let countdownTimer = null;
   let autoRefreshTimer = null;
   let currentFiles = [];
@@ -249,10 +251,11 @@
   }
 
   async function loadClips() {
+    const request = ++clipsRequest;
     try {
       const wrap = document.getElementById('airdrop-clips-wrap');
       const data = await api('/api/airdrop/clips');
-      if (!wrap?.isConnected) return;
+      if (request !== clipsRequest || !wrap?.isConnected) return;
       const old = wrap.querySelector('textarea');
       if (old && data.clips.map(c=>c.id).join() === currentClips.map(c=>c.id).join()) return;
       const draft = old?.value;
@@ -472,17 +475,17 @@
   }
 
   async function loadFiles() {
+    const request = ++filesRequest;
+    const container = document.getElementById('airdrop-list-wrap');
     try {
-      const container = document.getElementById('airdrop-list-wrap');
       const info = await api('/api/airdrop/files');
-      if (!container?.isConnected) return;
+      if (request !== filesRequest || !container?.isConnected) return;
       renderUsage(info.usedBytes, info.capBytes);
       if (container.querySelector('.airdrop-list') && currentFiles.map(f=>f.id).join() === info.files.map(f=>f.id).join()) return;
       currentFiles = info.files;
       renderList();
     } catch (e) {
-      const wrap = document.getElementById('airdrop-list-wrap');
-      if (wrap) wrap.innerHTML = `<div class="empty-state">Could not load files: ${escapeHtml(e.message)}</div>`;
+      if (request === filesRequest && container?.isConnected) container.innerHTML = `<div class="empty-state">Could not load files: ${escapeHtml(e.message)}</div>`;
     }
   }
 

@@ -316,3 +316,8 @@ html[data-theme="dark"] {
 .timer-toggle { margin-top: 10px; }
 .timer-card[data-status="paused"] .timer-ring-progress { stroke: var(--ink-soft); }
 .timer-label { overflow-wrap: anywhere; max-width: 100%; }
+
+@media (max-width: 480px) {
+  .clock-tabs { padding: 3px; gap: 1px; width: 100%; }
+  .clock-tab-btn { flex: 1; font-size: .8rem; padding: 10px 4px; }
+}
