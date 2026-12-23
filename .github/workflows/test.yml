@@ -46,3 +46,16 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
             if ($errors) { throw ($errors -join [Environment]::NewLine) }
           }
+
+  fedora:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:latest
+    timeout-minutes: 15
+    steps:
+      - run: dnf -y install git nodejs npm python3-dbus NetworkManager-wifi dnsmasq iproute-tc
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 test/wifi.py
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test

@@ -78,6 +78,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     calendar: 'M3 5h18v16H3zM3 10h18M7 3v4m10-4v4M8 14h2m4 0h2m-8 3h2',
     downloads: 'M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5',
     printer: 'M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM17 11h1',
+    plugins: 'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4',
     settings: 'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4v4h4V4zM13 10v4h4v-4zM7 16v4h4v-4z',
     connection: 'M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1',
   };

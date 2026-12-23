@@ -20,6 +20,8 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 require('./lib/access').install(app);
+const plugins = require('./lib/plugins').create();
+app.use('/api/plugins', plugins.router);
 let downloads;
 try {
   downloads = require('./routes/downloads');
@@ -212,6 +214,7 @@ module.exports = app;
 if (require.main === module) {
   const host = process.env.DEX_HOST || '0.0.0.0';
   const server = app.listen(PORT, host, () => {
+    plugins.autostart();
     async function checkBackups() {
       if (activeUploads) return;
       try { await snapshots.tick(); }

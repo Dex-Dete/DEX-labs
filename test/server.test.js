@@ -175,7 +175,7 @@ test('retired endpoints are absent and stale navigation defaults recover', async
     await request('/api/' + route, 'GET', undefined, 404);
   }
   const config = require(path.join(app, 'lib/config-store.js'));
-  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar', 'downloads', 'printer'];
+  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar', 'downloads', 'printer', 'plugins'];
   config.set({ defaultLandingSubsystem: 'schedule', hiddenSubsystems: ['cctv', ...ids] });
   const nav = await request('/api/settings/subsystems');
   assert.deepEqual(nav.subsystems.map(s => s.id), ids);
@@ -662,6 +662,70 @@ test('returning users receive one password input on both sign-in pages', async (
     assert.equal((form.match(/<input\b/g) || []).length, 1);
     assert.match(form, /type="password".*autocomplete="current-password"/);
   }
+});
+
+test('plugins protect secrets and validate Wi-Fi settings without changing networking', async () => {
+  assert.equal((await fetch(main + '/api/plugins')).status, 401);
+  const [wifi] = await request('/api/plugins');
+  assert.deepEqual(wifi.platforms, ['linux']);
+  const { validate, wifi: schema } = require(path.join(app, 'lib/plugins'));
+  const password = require('node:crypto').randomUUID();
+  assert.throws(() => validate(schema, {}, { password, ssid: '🛜'.repeat(9) }));
+  assert.throws(() => validate(schema, {}, { password, limit: -1 }));
+  assert.throws(() => validate(schema, {}, { password: 'short' }));
+  const endpoint = '/api/plugins/wifi-repeater/save';
+  if (process.platform !== 'linux') return request(endpoint, 'POST', {}, 400).then(() => {});
+  const saved = await request(endpoint, 'POST', { password, limit: 15 });
+  assert.equal(saved.values.password, true);
+  assert.equal(saved.enabled, false);
+  assert.equal(JSON.stringify(await request('/api/plugins')).includes(password), false);
+  assert.equal((await request(endpoint, 'POST', { password: '' })).values.limit, 15);
+  const previous = global.fetch;
+  try {
+    global.fetch = (url, opts) => String(url).startsWith('https://speed.cloudflare.com/') ?
+      Promise.resolve(new Response(new Uint8Array(10000000))) : previous(url, opts);
+    const speed = await request('/api/plugins/wifi-repeater/speed', 'POST', {});
+    assert.ok(Number(speed.mbps) > 0);
+  } finally { global.fetch = previous; }
+});
+
+test('trusted plugins start only on enable, restart with settings, autostart and stop', async () => {
+  const folder = path.join(app, 'data/private/extensions/hello');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'plugin.json'), JSON.stringify({
+    name: 'Hello', platforms: ['win32','linux'], fields: [{key:'text',label:'Text',type:'text'}],
+  }));
+  fs.writeFileSync(path.join(folder, 'index.js'), `
+    const fs = require('node:fs');
+    process.stdin.once('data', data => {
+      fs.appendFileSync('runs', JSON.parse(data).text + '!');
+      console.log('READY');
+    });
+    process.stdin.on('end', () => fs.appendFileSync('runs', 'stop'));
+    process.stdin.resume();
+  `);
+  const { create } = require(path.join(app, 'lib/plugins'));
+  const host = create();
+  const express = require('express');
+  const local = express().use(express.json()).use(host.router);
+  const origin = await listen(http.createServer(local));
+  const post = (action, data = {}) => request('/hello/' + action, 'POST', data, 200, origin);
+  const runs = () => fs.readFileSync(path.join(folder, 'runs'), 'utf8');
+  assert.equal(fs.existsSync(path.join(folder, 'runs')), false);
+  assert.equal((await post('enable')).running, true);
+  assert.equal((await post('save', { text:'new' })).running, true);
+  assert.equal(runs(), '!stopnew!');
+  const next = create();
+  await post('disable');
+  const second = await listen(http.createServer(express().use(next.router)));
+  next.autostart();
+  for (let i = 0; i < 100; i++) {
+    const list = await request('/', 'GET', undefined, 200, second);
+    if (!list.find(p => p.id === 'hello').busy) break;
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  await request('/hello/disable', 'POST', {}, 200, second);
+  assert.equal(runs(), '!stopnew!stopnew!stop');
 });
 
 test('password rotation and logout revoke remembered sessions on both servers', async () => {

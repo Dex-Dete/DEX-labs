@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.19.0 (for future sessions)
+
+Keep plugin management authenticated and local. Discover trusted Node programs under data/private/extensions and preserve private settings across updates. Start only after listen succeeds. Keep the Linux repeater on a free interface with a volatile D-Bus-bound profile. Test with simulated adapters and avoid changing a developer’s live network. Include docs/plugins.md in both archives.
+
 ## v1.18.0 (for future sessions)
 
 Reborn stores validated visual preferences locally in dex.appearance.v1. Keep appearance.js in the head for initial paint and reapply when DexTheme changes mode. Preserve the shared server schedule, independent Stats colors and offline fonts. Preview changes in both modes and check narrow screens.
