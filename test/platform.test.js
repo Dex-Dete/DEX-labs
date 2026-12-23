@@ -122,3 +122,46 @@ test('Standby prefers CPU package sensors and ignores unrelated temperatures', a
   fixture('hwmon/hwmon2', { name: 'coretemp', temp1_label: 'Package id 0', temp1_input: '67000', temp2_input: '70000' });
   assert.equal(await hostStats.linuxTemperature(dir), 67);
 });
+
+test('Reborn applies device preferences to both modes and rejects invalid saved styles', () => {
+  const script = fs.readFileSync(path.join(root, 'public/js/appearance.js'), 'utf8');
+  function render(saved) {
+    const colors = {};
+    const page = { dataset: {}, style: { setProperty: (name, value) => { colors[name] = value; } } };
+    const context = {
+      window: {},
+      document: { documentElement: page, querySelector: () => ({}), querySelectorAll: () => [] },
+      localStorage: { getItem: () => saved },
+    };
+    require('node:vm').runInNewContext(script, context);
+    const light = { ...colors };
+    page.dataset.theme = 'dark';
+    context.window.DexAppearance.apply();
+    return { light, dark: colors, prefs: page.dataset };
+  }
+  const papers = new Set();
+  for (const design of ['Notebook', 'Fjord', 'Grove', 'Clay', 'Iris', 'Graphite']) {
+    const { light, dark, prefs } = render(JSON.stringify({ design, icons: 'Color', paper: 'Grid' }));
+    assert.equal(prefs.design, design);
+    assert.equal(prefs.icons, 'Color');
+    assert.equal(prefs.paper, 'Grid');
+    for (const colors of [light, dark]) {
+      papers.add(colors['--paper']);
+      for (const key of ['--paper', '--ink', '--card', '--highlight', '--action']) {
+        assert.match(colors[key], /^#[a-f0-9]{6}$/);
+      }
+    }
+  }
+  assert.equal(papers.size, 12);
+  for (const saved of ['{', '{"design":"constructor","icons":[],"accent":"url(x)"}']) {
+    const { prefs } = render(saved);
+    assert.equal(prefs.design, 'Notebook');
+    assert.equal(prefs.icons, 'Line');
+    assert.equal(prefs.customAccent, 'false');
+  }
+  for (const accent of ['#000000', '#ffffff']) {
+    const { light, dark } = render(JSON.stringify({ accent }));
+    assert.notEqual(light['--action'], '#ffffff');
+    assert.notEqual(dark['--highlight'], '#000000');
+  }
+});

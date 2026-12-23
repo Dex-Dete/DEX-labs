@@ -129,6 +129,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     document.body.classList.toggle('nav-mode-name', mode === 'name');
   }
   window.DexNavMode = {
+    icon,
     refresh: registry => { navRequest++; renderNav(registry); window.setSubsystem('settings'); },
     get: () => (localStorage.getItem(NAV_MODE_KEY) === 'name' ? 'name' : 'icon'),
     set: (mode) => {
@@ -225,6 +226,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   function applyTheme(effective) {
     currentThemeEffective = effective;
     document.documentElement.dataset.theme = effective;
+    window.DexAppearance.apply();
     const checkbox = document.getElementById('theme-toggle-checkbox');
     if (checkbox) checkbox.checked = effective === 'dark';
   }

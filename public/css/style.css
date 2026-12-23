@@ -91,7 +91,7 @@ body {
 }
 
 h1, h2, h3 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--display, Georgia, serif);
   color: var(--ink);
   margin: 0 0 4px;
 }
@@ -122,7 +122,7 @@ a { color: var(--pen); }
   color: inherit;
   border: none;
   padding: 0;
-  font-family: Georgia, serif;
+  font-family: var(--display, Georgia, serif);
   font-size: 1.25rem;
   font-weight: bold;
   letter-spacing: 0.3px;
@@ -401,7 +401,7 @@ main {
 }
 .choice-tile:active { transform: scale(0.98); }
 .choice-tile .big-label {
-  font-family: Georgia, serif;
+  font-family: var(--display, Georgia, serif);
   font-size: 1.3rem;
   margin-bottom: 4px;
 }
@@ -717,7 +717,7 @@ input[type="text"]:focus, input[type="url"]:focus {
   border-bottom: 1px solid rgba(31, 44, 76, 0.08);
 }
 .modal-title {
-  font-family: Georgia, serif;
+  font-family: var(--display, Georgia, serif);
   font-size: 1.15rem;
   line-height: 1.4;
 }
@@ -916,7 +916,7 @@ input[type="text"]:focus, input[type="url"]:focus {
   flex-wrap: wrap;
   align-items: center;
 }
-.subject-library h2 { font: bold 1.23rem Georgia, serif; overflow-wrap: anywhere; }
+.subject-library h2 { font: bold 1.23rem var(--display, Georgia, serif); overflow-wrap: anywhere; }
 .library-top h2 { margin-right: auto; }
 .library-top .btn, .library-form .btn { padding: 9px 14px; }
 .library-top .new-folder { background: var(--card); }
@@ -945,7 +945,7 @@ input[type="text"]:focus, input[type="url"]:focus {
   color: var(--ink);
   cursor: pointer;
   overflow-wrap: anywhere;
-  font: bold 1.08rem Georgia, serif;
+  font: bold 1.08rem var(--display, Georgia, serif);
 }
 .folder-tile > * { pointer-events: none; }
 .folder-tile svg { width: 40px; flex: none; color: #dd9b36; }

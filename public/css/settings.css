@@ -95,20 +95,6 @@
   color: var(--gold-text);
 }
 .pref-themes input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px; }
-.pref-themes i {
-  display: block;
-  border-radius: 5px;
-  height: 62px;
-  background: linear-gradient(#e8bd5a 0 0) 9px 5px / 16px 4px no-repeat,
-    linear-gradient(#10152a 0 0) 0 0 / 100% 14px no-repeat,
-    linear-gradient(#9ba2b380 0 0) 10px 25px / 50% 5px no-repeat,
-    linear-gradient(#9ba2b380 0 0) 10px 36px / 70% 3px no-repeat,
-    linear-gradient(#9ba2b380 0 0) 10px 44px / 60% 3px no-repeat,
-    var(--sample);
-}
-.sample-auto { --sample: linear-gradient(115deg,#f3ecd9 50%,#171c30 50%); }
-.sample-light { --sample: #f3ecd9; }
-.sample-dark { --sample: #171c30; }
 .pref-toggle, .pref-actions { display: flex; gap: 14px; align-items: center; min-height: 46px; }
 .pref-toggle { justify-content: space-between; cursor: pointer; }
 .pref-toggle + .pref-toggle { border-top: 1px solid var(--margin); }
