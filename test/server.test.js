@@ -568,6 +568,10 @@ test('subject folders preserve IDs and history, with separate lesson and timer l
     const move = base + '/subjects/' + subject.id + '/folder';
     const folder = await request(path, 'POST', { name: ' O/L ' });
     assert.equal(folder.name, 'O/L');
+    await request(base + '/subjects', 'POST', { name: 'Art', folderId: 'missing' }, 400);
+    const added = await request(base + '/subjects', 'POST', { name: 'Art', folderId: folder.id }, 201);
+    assert.equal(added.folderId, folder.id);
+    assert.equal((await request(path)).subjects.filter(s => s.name === 'Art').length, 1);
     await request(path, 'POST', { name: 'o/l' }, 400);
     await request(path, 'POST', { name: ' ' }, 400);
     await request(move, 'PUT', { folderId: 'missing' }, 400);
