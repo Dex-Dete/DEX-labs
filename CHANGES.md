@@ -1,3 +1,11 @@
+# DEX Labs v1.18.0 - Changes
+
+**Reborn** brings live customization to Settings → Appearance. Choose Notebook, Fjord, Grove, Clay, Iris or Graphite. Each has a light and dark palette, coordinated headings, backgrounds and corners.
+
+Preview Line, Color and Tint navigation icons. Pick your own accent, with contrast adjustments for bright and dark surfaces. Fine-tune heading style, text size, paper pattern, corners, spacing, page width and motion.
+
+These choices save immediately in this browser. Reset appearance restores Notebook and line icons. The shared day and night schedule stays separate.
+
 # DEX Labs v1.17.0 - Changes
 
 The navigation uses simpler icons and compact tabs. Open release notes from the footer. The startup dialogs and automatic network scan are gone. Saved sites and upcoming events remain available.

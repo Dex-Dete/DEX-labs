@@ -160,7 +160,7 @@ html[data-theme="dark"] {
   justify-content: center;
 }
 .timer-remaining {
-  font-family: Georgia, serif;
+  font-family: var(--display, Georgia, serif);
   font-weight: bold;
   font-size: 1.15rem;
   color: var(--ink);

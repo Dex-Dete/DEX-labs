@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.18.0 (for future sessions)
+
+Reborn stores validated visual preferences locally in dex.appearance.v1. Keep appearance.js in the head for initial paint and reapply when DexTheme changes mode. Preserve the shared server schedule, independent Stats colors and offline fonts. Preview changes in both modes and check narrow screens.
+
 ## v1.17.0 (for future sessions)
 
 Keep startup free of release and event popups and network discovery. Preserve saved sites, the private proxy and the Windows tray updater. Test navigation with delayed responses. Keep AirDrop quota checks inside queued writes and keep updates blocked during pending print work. Use the virtual spooler in tests.

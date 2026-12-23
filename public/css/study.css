@@ -141,7 +141,7 @@ html[data-theme="dark"] {
   position: relative;
 }
 .study-subject-name {
-  font-family: Georgia, serif;
+  font-family: var(--display, Georgia, serif);
   font-weight: bold;
   font-size: 1.05rem;
   color: var(--study-accent-dark);
@@ -270,7 +270,7 @@ html[data-theme="dark"] {
   padding: 20px 10px 10px;
 }
 .study-focus-subject {
-  font-family: Georgia, serif;
+  font-family: var(--display, Georgia, serif);
   font-size: 1.3rem;
   font-weight: bold;
   color: var(--study-accent-dark);
@@ -337,7 +337,7 @@ html[data-theme="dark"] {
   color: var(--ink);
 }
 .study-year-nav button:hover { border-color: var(--study-accent); }
-.study-year-label { font-family: Georgia, serif; font-weight: bold; font-size: 1.1rem; }
+.study-year-label { font-family: var(--display, Georgia, serif); font-weight: bold; font-size: 1.1rem; }
 
 .study-stat-summary {
   display: flex;

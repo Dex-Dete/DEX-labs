@@ -239,6 +239,8 @@ test('the app shell loads release-specific styles and scripts without retired AP
   const version = require('../package.json').version;
   const html = await request('/');
   const assets = [...html.matchAll(/(?:href|src)="(\/(?:css|js)\/[^"]+)"/g)].map(m => m[1]);
+  assert.ok(assets.includes('/js/appearance.js?v=' + version));
+  assert.ok(assets.includes('/css/appearance.css?v=' + version));
   assert.ok(assets.includes('/js/settings.js?v=' + version));
   assert.ok(assets.includes('/css/settings.css?v=' + version));
   for (const asset of assets) {

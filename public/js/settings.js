@@ -37,10 +37,10 @@
     theme: {
       title: 'Appearance', endpoint: '/theme', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 2v20M12 5a7 7 0 0 1 0 14Z',
       fields: t => `
-        <fieldset><legend>Theme</legend><div class="pref-themes">
+        <fieldset><legend>Shared light and dark mode</legend><div class="pref-themes">
         ${['auto', 'light', 'dark'].map((mode,i) => `<label>
           <input type="radio" name="mode" value="${mode}" ${t.mode === mode ? 'checked' : ''} required>
-          <span><i class="sample-${mode}" aria-hidden="true"></i>${['Auto','Light','Dark'][i]}</span>
+          <span>${['Auto','Light','Dark'][i]}</span>
         </label>`).join('')}</div></fieldset>
         <p>Light and dark overrides last 24 hours. Auto follows the server clock.</p>
         <div class="pref-pair">
@@ -119,9 +119,14 @@
 
   async function load(key, panel) {
     const section = sections[key];
-    const area = panel.querySelector('.pref-content');
+    let area = panel.querySelector('.pref-content');
     if (key === 'security') return window.PrivateSettings.security(area);
     if (key === 'backups') return window.PrivateSettings.backups(area);
+    if (key === 'theme') {
+      area.innerHTML = '<div class="look"></div><details><summary>Day &amp; night schedule</summary><div></div></details>';
+      window.DexAppearance.mount(area.querySelector('.look'), select);
+      area = area.querySelector(':scope > details > div');
+    }
     area.textContent = 'Loading…';
     try {
       const data = await request(section.endpoint);
