@@ -592,6 +592,16 @@ test('subject folders preserve IDs and history, with separate lesson and timer l
   }
 });
 
+test('returning users receive one password input on both sign-in pages', async () => {
+  for (const origin of [main, landing]) {
+    const response = await fetch(origin + '/app');
+    assert.equal(response.status, 200);
+    const form = (await response.text()).match(/<form[^>]*>[\s\S]*?<\/form>/)[0];
+    assert.equal((form.match(/<input\b/g) || []).length, 1);
+    assert.match(form, /type="password".*autocomplete="current-password"/);
+  }
+});
+
 test('password rotation and logout revoke remembered sessions on both servers', async () => {
   const password = require('node:crypto').randomUUID().slice(0, 6);
   const post = (action, body, session = cookie) => fetch(main + '/auth/' + action, {
