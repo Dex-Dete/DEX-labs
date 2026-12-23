@@ -60,7 +60,11 @@ app.use((req, res, next) => {
   next();
 });
 
-try { app.use('/api/printer', require('./routes/printer')); } catch (e) { console.error('Printer unavailable', e.message); }
+let printer;
+try {
+  printer = require('./routes/printer');
+  app.use('/api/printer', printer);
+} catch (e) { console.error('Printer unavailable', e.message); }
 
 // Two independent feature areas, mounted side by side. They don't share
 // any data - Lesson Tracker uses data/db.json + /uploads, AirDrop uses
@@ -138,7 +142,7 @@ try {
 try {
   const settingsRouter = require('./routes/settings');
   app.use('/api/settings', settingsRouter);
-  console.log('[OK] Settings/update-notice routes loaded.');
+  console.log('[OK] Settings routes loaded.');
 } catch (err) {
   console.error('[ERROR] Settings routes failed to load - that feature will be unavailable:', err && err.stack || err);
   app.use('/api/settings', (req, res) => res.status(500).json({ error: 'Settings failed to start. Check logs.txt.' }));
@@ -181,39 +185,16 @@ app.get('/api/busy', async (req, res) => {
   } catch (e) {
     return res.status(503).json({ busy: true, reasons: ['Clock state unavailable'] });
   }
-  // v1.2.0: "no update while studying" - a study session (Stopwatch or
-  // Pomodoro) currently running/paused-but-active counts as busy, same
-  // as an in-progress timer. tray.ps1's Test-DexSystemIdle already just
-  // forwards whatever this endpoint says, so adding the signal here is
-  // the only change needed to make every update path (background timer,
-  // both interactive "Update" menu items) respect it.
-  let studying = false;
+  let studying, recording, paper;
   try {
-    const active = await studyStore.getActive();
-    studying = !!active;
-  } catch (e) {
-    console.error('[busy-status] could not read Study state:', e && e.message);
-  }
-  // v1.2.1: same "don't interrupt mid-session" treatment for Rec (timing
-  // a recorded lecture/video) as Study already gets above - an active
-  // Rec timer is just as much a foreground activity as an active Study
-  // session, so it should equally block an auto-update. Independent
-  // check/flag (not folded into `studying`) since they're genuinely
-  // separate sessions - see lib/study-store.js's header comment.
-  let recording = false;
-  try {
-    const activeRec = await studyStore.getRecActive();
-    recording = !!activeRec;
-  } catch (e) {
-    console.error('[busy-status] could not read Rec state:', e && e.message);
-  }
-  let paper = false;
-  try {
-    paper = !!(await studyStore.getPaperActive());
-  } catch (err) {
+    [studying, recording, paper] = (await Promise.all([
+      studyStore.getActive(), studyStore.getRecActive(), studyStore.getPaperActive(),
+    ])).map(Boolean);
+  } catch {
     return res.status(503).json({ busy: true, reasons: ['Study state unavailable'] });
   }
   const reasons = [];
+  if (printer?.busy()) reasons.push('a print job is pending');
   if (downloads?.busy()) reasons.push('YouTube download in progress');
   if (snapshots.busy()) reasons.push('a backup is in progress');
   if (activeUploads > 0) reasons.push(`${activeUploads} file upload${activeUploads === 1 ? '' : 's'} in progress`);

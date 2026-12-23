@@ -53,7 +53,9 @@ test('virtual spooler preserves jobs, requires manual reload, and prevents repla
     verified: true,
     sheets: 2,
   });
+  assert.equal(q.busy(), false);
   const j = q.enqueue('test', 'once');
+  assert.equal(q.busy(), true);
   assert.throws(() => q.enqueue('test', 'once'));
   await q.tick();
   assert.equal(j.state, 'waiting');
@@ -64,6 +66,7 @@ test('virtual spooler preserves jobs, requires manual reload, and prevents repla
   await q.tick();
   await q.tick();
   assert.equal(q.state.jobs[0].state, 'reload');
+  assert.equal(q.busy(), true);
   assert.equal(sent.length, 1);
   assert.ok(fs.existsSync(path.join(q.folder('test'), 'back.pdf')));
   assert.equal(q.discard('test', q.state.items.test.key), false);
@@ -77,6 +80,7 @@ test('virtual spooler preserves jobs, requires manual reload, and prevents repla
     ['front.pdf', 'back.pdf'],
   );
   assert.equal(q.state.sheets, 2);
+  assert.equal(q.busy(), false);
   assert.equal(fs.existsSync(q.folder('test')), false);
   assert.equal(fs.existsSync(q.folder('source')), false);
   assert.equal(q.state.items.test, undefined);

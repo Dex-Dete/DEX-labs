@@ -12,21 +12,21 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="DEX Labs" />
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-<link rel="stylesheet" href="/css/style.css?v=1.16.0" />
-<link rel="stylesheet" href="/css/airdrop.css?v=1.16.0" />
-<link rel="stylesheet" href="/css/timers.css?v=1.16.0" />
-<link rel="stylesheet" href="/css/settings.css?v=1.16.0" />
-<link rel="stylesheet" href="/css/study.css?v=1.16.0" />
-<link rel="stylesheet" href="/css/sbm.css?v=1.16.0" />
-<link rel="stylesheet" href="/css/todos.css?v=1.16.0" />
-<link rel="stylesheet" href="/css/downloads.css?v=1.16.0" />
-<link rel="stylesheet" href="/css/printer.css?v=1.16.0" />
+<link rel="stylesheet" href="/css/style.css?v=1.17.0" />
+<link rel="stylesheet" href="/css/airdrop.css?v=1.17.0" />
+<link rel="stylesheet" href="/css/timers.css?v=1.17.0" />
+<link rel="stylesheet" href="/css/settings.css?v=1.17.0" />
+<link rel="stylesheet" href="/css/study.css?v=1.17.0" />
+<link rel="stylesheet" href="/css/sbm.css?v=1.17.0" />
+<link rel="stylesheet" href="/css/todos.css?v=1.17.0" />
+<link rel="stylesheet" href="/css/downloads.css?v=1.17.0" />
+<link rel="stylesheet" href="/css/printer.css?v=1.17.0" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand" id="brand-home">
+    <button type="button" class="brand" id="brand-home" aria-label="Home">
       <span class="tab-mark"></span>DEX Labs<span class="subsystem-label" id="subsystem-label">Lesson Tracker</span>
-    </div>
+    </button>
     <button class="study-chip" id="study-chip" hidden aria-label="Running study session - tap to open Study"></button>
     <button class="study-chip" id="rec-chip" hidden aria-label="Running Rec timer - tap to open Rec"></button>
     <button class="study-chip" id="paper-chip" hidden aria-label="Running Paper timer - tap to open Paper"></button>
@@ -34,36 +34,19 @@
       <span></span><span></span><span></span>
     </button>
     <nav class="subsystem-nav" id="subsystem-nav">
-      <!-- v1.0.5: subsystem buttons here are no longer hardcoded - app.js
-           builds them at runtime from GET /api/settings/subsystems (see
-           loadAndRenderNav() in app.js, lib/subsystems-registry.js on the
-           server). This is what lets a subsystem be hidden from the menu,
-           and lets future subsystems (there will eventually be 30+) show
-           up automatically without editing this file.
-           v1.3.5: split into two groups - nav-icon-grid (subsystems +
-           Settings) and nav-bottom-row (LAN + theme switch). On desktop
-           both are `display:contents` so this looks exactly like one
-           flat row, same as before. On mobile, nav-icon-grid becomes a
-           compact square-icon grid instead of one-button-per-row, and
-           nav-bottom-row renders as its own row underneath it - see the
-           mobile breakpoint in style.css. The icon/name nav-label toggle
-           that used to live here has moved to Settings > Navigation
-           (still applies everywhere via the same body.nav-mode-* class -
-           see applyNavMode() in app.js - just configured from one place
-           instead of cluttering the nav itself). -->
       <div class="nav-icon-grid" id="nav-icon-grid">
         <div class="nav-links" id="nav-links"></div>
-        <button class="nav-link" id="nav-settings-btn" title="Settings"><span class="nav-icon">⚙</span><span class="nav-name">Settings</span></button>
+        <button class="nav-link" id="nav-settings-btn" aria-label="Settings" title="Settings"><span class="nav-icon"></span><span class="nav-name">Settings</span></button>
       </div>
       <div class="nav-bottom-row" id="nav-bottom-row">
-        <button class="icon-btn nav-lan-btn" id="server-info-btn" title="Show LAN address">LAN address</button>
+        <button class="nav-link" id="server-info-btn" title="Connection details" aria-label="Connection details"><span class="nav-icon"></span><span class="nav-name">Connection</span></button>
         <label class="nav-theme-toggle" id="nav-theme-toggle" title="Toggle dark/light mode">
-          <span class="nav-theme-icon">☀️</span>
+          <span class="nav-theme-icon">☼</span>
           <span class="toggle-switch">
-            <input type="checkbox" id="theme-toggle-checkbox" />
+            <input type="checkbox" id="theme-toggle-checkbox" aria-label="Dark mode" />
             <span class="toggle-track"><span class="toggle-thumb"></span></span>
           </span>
-          <span class="nav-theme-icon">🌙</span>
+          <span class="nav-theme-icon">☾</span>
         </label>
       </div>
     </nav>
@@ -71,21 +54,21 @@
   <div class="nav-backdrop" id="nav-backdrop"></div>
   <div class="crumbs" id="crumbs"></div>
   <main id="view"></main>
-  <div class="toast" id="toast"></div>
-  <div class="build-footer" id="build-footer"></div>
+  <div class="toast" id="toast" role="status"></div>
+  <a class="build-footer" id="build-footer" title="Release notes" target="_blank" rel="noopener noreferrer"></a>
 
-  <script src="/js/airdrop.js?v=1.16.0"></script>
-  <script src="/js/timers.js?v=1.16.0"></script>
-  <script src="/js/private-settings.js?v=1.16.0"></script>
-  <script src="/js/settings.js?v=1.16.0"></script>
-  <script src="/js/subject-folders.js?v=1.16.0"></script>
-  <script src="/js/study.js?v=1.16.0"></script>
-  <script src="/js/sbm.js?v=1.16.0"></script>
-  <script src="/js/todos.js?v=1.16.0"></script>
-  <script src="/js/calendar.js?v=1.16.0"></script>
-  <script src="/js/downloads.js?v=1.16.0"></script>
-  <script src="/js/printer.js?v=1.16.0"></script>
-  <script src="/js/app.js?v=1.16.0"></script>
+  <script src="/js/airdrop.js?v=1.17.0"></script>
+  <script src="/js/timers.js?v=1.17.0"></script>
+  <script src="/js/private-settings.js?v=1.17.0"></script>
+  <script src="/js/settings.js?v=1.17.0"></script>
+  <script src="/js/subject-folders.js?v=1.17.0"></script>
+  <script src="/js/study.js?v=1.17.0"></script>
+  <script src="/js/sbm.js?v=1.17.0"></script>
+  <script src="/js/todos.js?v=1.17.0"></script>
+  <script src="/js/calendar.js?v=1.17.0"></script>
+  <script src="/js/downloads.js?v=1.17.0"></script>
+  <script src="/js/printer.js?v=1.17.0"></script>
+  <script src="/js/app.js?v=1.17.0"></script>
   <script>
     // v1.6.2: installable app (PWA). Service workers only exist in a
     // secure context (localhost or HTTPS) - when DEX Labs is browsed

@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.17.0 (for future sessions)
+
+Keep startup free of release and event popups and network discovery. Preserve saved sites, the private proxy and the Windows tray updater. Test navigation with delayed responses. Keep AirDrop quota checks inside queued writes and keep updates blocked during pending print work. Use the virtual spooler in tests.
+
 ## v1.16.0 (for future sessions)
 
 Use the shared folder cards in Lesson Tracker and the three timer pickers. Keep selection separate by subject store. Validate optional folderId inside the subject creation transaction. Keep All subjects available when folders exist, preserve drag and touch moves, and leave Stats flat.

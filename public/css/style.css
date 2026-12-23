@@ -112,12 +112,16 @@ a { color: var(--pen); }
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 18px;
+  padding: 10px 18px;
   background: var(--topbar-bg);
   color: var(--topbar-fg);
   box-shadow: var(--shadow);
 }
 .topbar .brand {
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 0;
   font-family: Georgia, serif;
   font-size: 1.25rem;
   font-weight: bold;
@@ -173,19 +177,7 @@ a { color: var(--pen); }
 .study-chip[hidden] { display: none; }
 .study-chip::before { content: '●'; color: #2ecc71; animation: study-chip-blink 1.2s infinite; }
 @keyframes study-chip-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-.subsystem-nav { display: flex; align-items: center; gap: 6px; }
-.icon-btn {
-  background: transparent;
-  border: 1px solid rgba(243, 236, 217, 0.4);
-  color: var(--topbar-fg);
-  padding: 7px 12px;
-  border-radius: 999px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  white-space: nowrap;
-}
-.icon-btn:hover { background: rgba(243, 236, 217, 0.12); }
-
+.subsystem-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 /* Hamburger toggle - hidden on desktop, shown only under the mobile
    breakpoint below. Pure CSS show/hide driven by a max-width query;
    the .open state toggling on #subsystem-nav is handled by app.js. */
@@ -227,15 +219,15 @@ a { color: var(--pen); }
 
 .nav-link {
   background: transparent;
-  border: 1px solid rgba(243, 236, 217, 0.4);
+  border: 1px solid transparent;
   color: var(--topbar-fg);
-  padding: 7px 14px;
-  border-radius: 999px;
+  padding: 8px 10px;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 0.85rem;
   font-weight: 600;
 }
-.nav-link:hover { background: rgba(243, 236, 217, 0.12); border-color: var(--highlight); }
+.nav-link:hover { background: rgba(243, 236, 217, 0.12); }
 .nav-link.active {
   background: var(--highlight);
   border-color: var(--highlight);
@@ -250,12 +242,12 @@ a { color: var(--pen); }
    the single place that decides icon-vs-name display, so mobile's
    off-canvas nav and desktop's inline nav (same button markup, just
    repositioned by the breakpoint below) always agree with each other. */
-.nav-icon { font-size: 1rem; line-height: 1; }
+.nav-icon svg { display: block; margin: auto; }
 .nav-name { display: none; }
 body.nav-mode-name .nav-icon { display: none; }
 body.nav-mode-name .nav-name { display: inline; }
 body.nav-mode-icon .subsystem-nav .nav-link {
-  padding: 7px 12px;
+  padding: 8px;
   min-width: 38px;
   text-align: center;
 }
@@ -310,7 +302,7 @@ body.nav-mode-icon .subsystem-nav .nav-link {
   color: var(--topbar-fg);
   user-select: none;
 }
-.nav-theme-icon { font-size: 0.85rem; opacity: 0.55; }
+.nav-theme-icon { font-size: 1.15rem; opacity: 0.55; }
 html[data-theme="light"] .nav-theme-icon:first-child,
 html[data-theme="dark"] .nav-theme-icon:last-child { opacity: 1; }
 /* v1.3.7: the header's day/night control is now a proper PHYSICAL
@@ -329,6 +321,7 @@ html[data-theme="dark"] .nav-theme-icon:last-child { opacity: 1; }
    turns them into two real, separately-laid-out blocks. */
 .nav-icon-grid, .nav-bottom-row { display: contents; }
 
+.crumbs:not(:has(a)) { display: none; }
 .crumbs {
   padding: 10px 18px 0;
   font-size: 0.85rem;
@@ -388,20 +381,6 @@ main {
   font-size: 0.78rem;
   color: var(--ink-soft);
 }
-.add-card {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px dashed var(--margin);
-  border-radius: var(--radius);
-  color: var(--ink-soft);
-  cursor: pointer;
-  min-height: 88px;
-  font-size: 0.95rem;
-  background: transparent;
-}
-.add-card:hover { border-color: var(--pen); color: var(--pen); }
-
 /* ---- Choice tiles (Grades / Tutes) ---- */
 .choice-row {
   display: grid;
@@ -427,9 +406,16 @@ main {
   margin-bottom: 4px;
 }
 .choice-tile .desc { color: var(--ink-soft); font-size: 0.85rem; }
-.choice-tile.grade10::before,
-.choice-tile.grade11::before { content: "✎  "; }
-.choice-tile.category-tile::before { content: "✎  "; }
+.category-rename {
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  font-size: .85rem;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.category-rename:hover { text-decoration: underline; }
+.connection-url { overflow-wrap: anywhere; }
 .choice-row.category-row { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .choice-tile.add-category-tile {
   border: 2px dashed var(--margin);
@@ -680,9 +666,12 @@ input[type="text"]:focus, input[type="url"]:focus {
 .toast.show { opacity: 1; }
 
 .build-footer {
-  text-align: center;
-  font-size: 0.7rem;
-  color: var(--margin);
+  display: block;
+  width: fit-content;
+  margin: auto;
+  font-size: .75rem;
+  color: var(--ink-soft);
+  text-decoration: none;
   padding: 4px 0 14px;
 }
 
@@ -819,6 +808,8 @@ input[type="text"]:focus, input[type="url"]:focus {
     width: min(78vw, 300px);
     background: var(--topbar-bg);
     flex-direction: column;
+    flex-wrap: nowrap;
+    visibility: hidden;
     align-items: stretch;
     gap: 4px;
     padding: 70px 16px 24px;
@@ -828,9 +819,8 @@ input[type="text"]:focus, input[type="url"]:focus {
     z-index: 10;
     overflow-y: auto;
   }
-  .subsystem-nav.open { transform: translateX(0); }
-  .subsystem-nav .nav-link,
-  .subsystem-nav .icon-btn {
+  .subsystem-nav.open { transform: translateX(0); visibility: visible; }
+  .subsystem-nav .nav-link {
     width: 100%;
     text-align: left;
     padding: 13px 16px;
@@ -872,7 +862,7 @@ input[type="text"]:focus, input[type="url"]:focus {
     padding: 13px 16px;
   }
 
-  /* LAN address + day/night switch, grouped below the icon grid rather
+  /* Connection details + day/night switch, grouped below the icon grid rather
      than mixed in with the subsystem buttons above. v1.3.7: margin-top
      auto pins this row to the very bottom of the (flex-column) nav panel
      so the day/night slider is always the lowest, last thing visible on
@@ -885,7 +875,8 @@ input[type="text"]:focus, input[type="url"]:focus {
     margin-top: auto;
     border-top: 1px solid rgba(243, 236, 217, 0.2);
   }
-  .subsystem-nav .nav-bottom-row .nav-lan-btn { border-radius: 8px; }
+  .nav-bottom-row .nav-link .nav-name { display: inline; }
+  .nav-bottom-row .nav-link .nav-icon { display: none; }
   .subsystem-nav .nav-theme-toggle { justify-content: space-between; }
 
   main { padding: 14px 14px 90px; }

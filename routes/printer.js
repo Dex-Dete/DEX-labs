@@ -367,4 +367,5 @@ setInterval(() => {
       console.error('Printer cleanup failed');
     }
 }, 600000).unref();
+router.busy = () => waiting > 0 || q.busy();
 module.exports = router;

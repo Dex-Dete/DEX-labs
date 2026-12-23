@@ -1,4 +1,4 @@
-# DEX Labs 1.14
+# DEX Labs
 
 DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js application serves the browser interface and API. An optional second service lists local websites.
 
@@ -13,6 +13,10 @@ DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js appl
 | Calendar | Plan tasks and Clock events together by month, week or agenda |
 | YouTube Downloader | Queue videos, Shorts or playlists and save video or audio files |
 | Standby Mode | Display the clock, upcoming events, study activity and optional information panels |
+
+Choose a folder in Lesson Tracker or Study to see its subjects. Drag a card to another folder or use the menu on the card. Study, Rec and Paper share folders. Stats always shows individual subjects. In Rec and Paper, expand **Add time manually** to log a session.
+
+The directory lists saved sites. To check release notes, select the version at the bottom of the app. Upcoming events are available in Clock, Calendar and Standby.
 
 ### AirDrop on iPhone
 
@@ -84,7 +88,7 @@ Before upgrading, wait for active sessions and uploads to finish. Stop both serv
 
 The 1.7 release removes CCTV, YouTube Downloader, Daily Schedule and recurring disk and Google Drive backups. The app leaves their previous records and downloaded files in place. Protect old configuration files because they may contain credentials. Existing Drive copies remain on Drive. Revoke the old Drive authorization in your Google account if it is no longer needed. Version 1.9.2 removes cloud sync.
 
-Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_16_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
+Use the Windows tray updater or `update.bat` with the official ZIP. On Linux use `./update.sh /path/to/DEX-Labs-v1_17_0.zip`. The manual updaters keep pre-update data snapshots. For a rollback, stop the new processes and restore the prior installation and corresponding data together. Save any records created after the update first.
 
 ## Troubleshooting
 

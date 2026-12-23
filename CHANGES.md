@@ -1,3 +1,11 @@
+# DEX Labs v1.17.0 - Changes
+
+The navigation uses simpler icons and compact tabs. Open release notes from the footer. The startup dialogs and automatic network scan are gone. Saved sites and upcoming events remain available.
+
+Rename categories with one tap. Rec and Paper share a manual entry form that accepts whole hours and prevents duplicate submissions while saving. Standby can control a Paper session. Slow replies no longer reopen dismissed lesson details or replace a newer screen.
+
+AirDrop checks storage limits across simultaneous uploads. Failed writes no longer publish unsaved settings, file records or clipboard changes. Automatic update checks wait for pending print work or unavailable timer status.
+
 # DEX Labs v1.16.0 - Changes
 
 Choose a folder card to see its subjects, or use All subjects to browse everything. Drag a subject onto a folder or use its menu. New subjects go directly into the selected folder.

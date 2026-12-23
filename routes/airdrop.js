@@ -30,8 +30,9 @@ const storage = multer.diskStorage({
   },
 });
 const router = express.Router();
+const sessionRoute = require('../lib/session-route');
 
-router.get('/files', async (req, res) => {
+router.get('/files', sessionRoute(async (req, res) => {
   const files = await store.listActive();
   const now = Date.now();
   const usedBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
@@ -47,7 +48,7 @@ router.get('/files', async (req, res) => {
     usedBytes,
     capBytes: store.getCapBytes(),
   });
-});
+}));
 
 router.post('/upload', (req, res) => {
   const maxSize = Math.min(store.getCapBytes(), 200 * 1024 ** 3);
@@ -65,26 +66,6 @@ router.post('/upload', (req, res) => {
       return res.status(400).json({ error: 'No file received' });
     }
 
-    // Enforce the combined session cap (v1.0.5: user-configurable via
-    // Settings, default 30GB - see config-store.js/airdrop-store.js).
-    // Multer has already written these files to disk by this point
-    // (streaming upload), so if we're over budget we delete what was
-    // just written and reject the request - wastes a bit of disk I/O on
-    // an oversized attempt, but keeps the accounting simple and correct.
-    const capBytes = store.getCapBytes();
-    const incomingBytes = req.files.reduce((sum, f) => sum + f.size, 0);
-    const existingBytes = await store.getTotalActiveBytes();
-    if (existingBytes + incomingBytes > capBytes) {
-      for (const f of req.files) {
-        try { fs.unlinkSync(f.path); } catch (e) { /* already gone */ }
-      }
-      const remaining = Math.max(0, capBytes - existingBytes);
-      const fmtGB = (b) => (b / 1024 / 1024 / 1024).toFixed(1);
-      return res.status(400).json({
-        error: `AirDrop is full for now - ${fmtGB(existingBytes)}GB of ${fmtGB(capBytes)}GB used, only ${fmtGB(remaining)}GB free. Wait for something to expire (1 hour) or delete a file, then try again. (You can raise this cap in Settings.)`,
-      });
-    }
-
     const now = Date.now();
     const entries = req.files.map((f) => ({
       id: store.genId(),
@@ -94,24 +75,32 @@ router.post('/upload', (req, res) => {
       uploadedAt: new Date(now).toISOString(),
       expiresAt: now + store.TTL_MS,
     }));
-    await store.addFiles(entries);
+    try {
+      await store.addFiles(entries);
+    } catch (e) {
+      for (const file of req.files) {
+        try { fs.unlinkSync(file.path); } catch { console.error('AirDrop upload cleanup failed'); }
+      }
+      if (e.code === 'CAP') return res.status(400).json({ error: e.message });
+      return res.status(503).json({ error: 'Could not save the upload. Check server storage.' });
+    }
     res.status(201).json({ added: entries });
   });
 });
 
-router.get('/files/:id/download', async (req, res) => {
+router.get('/files/:id/download', sessionRoute(async (req, res) => {
   const file = await store.getById(req.params.id);
   if (!file) return res.status(404).send('This file has expired or was removed.');
   const filePath = path.join(store.getFilesDir(), file.storedName);
   if (!fs.existsSync(filePath)) return res.status(404).send('File missing on disk');
   res.set({ 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff' });
   res.download(filePath, file.originalName);
-});
+}));
 
-router.delete('/files/:id', async (req, res) => {
+router.delete('/files/:id', sessionRoute(async (req, res) => {
   await store.removeById(req.params.id);
   res.json({ ok: true });
-});
+}));
 
 // ---------------- Clipboard clips ("AirCopy") ---------------- (v1.5.0)
 // The "paste a text on your phone, it appears on the PC for 30
@@ -162,7 +151,7 @@ function copyClipToPcClipboard(text) {
   tryNext(0);
 }
 
-router.get('/clips', async (req, res) => {
+router.get('/clips', sessionRoute(async (req, res) => {
   const clips = await clipsStore.listActive();
   const now = Date.now();
   res.json({
@@ -175,7 +164,7 @@ router.get('/clips', async (req, res) => {
       msRemaining: Math.max(0, c.expiresAt - now),
     })),
   });
-});
+}));
 
 router.post('/clips', async (req, res) => {
   const { text, source } = req.body || {};
@@ -192,10 +181,10 @@ router.post('/clips', async (req, res) => {
   }
 });
 
-router.delete('/clips/:id', async (req, res) => {
+router.delete('/clips/:id', sessionRoute(async (req, res) => {
   const removed = await clipsStore.removeById(req.params.id);
   if (!removed) return res.status(404).json({ error: 'Clip not found or already expired.' });
   res.json({ ok: true });
-});
+}));
 
 module.exports = router;

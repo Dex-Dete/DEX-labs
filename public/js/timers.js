@@ -41,10 +41,7 @@
     return data;
   }
 
-  // ---------------- v1.3.0: Events (shared with the load-once banner in
-  // app.js and Standby Mode's events section in sbm.js - all three read
-  // from the same GET /api/events/upcoming so there's one source of
-  // truth, and all three format countdowns the same way via this). ----
+  // Event countdowns are shared with Standby.
   function daysUntil(targetDate) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const target = new Date(targetDate + 'T00:00:00');
@@ -202,15 +199,14 @@
   // ---------------- Tab menu shell ----------------
 
   const TABS = [
-    { id: 'timer', label: '⏱ Timer' },
-    { id: 'alarm', label: '🔔 Alarm' },
-    { id: 'stopwatch', label: '⏲ Stopwatch' },
-    { id: 'events', label: '📌 Events' },
+    { id: 'timer', label: 'Timer' },
+    { id: 'alarm', label: 'Alarm' },
+    { id: 'stopwatch', label: 'Stopwatch' },
+    { id: 'events', label: 'Events' },
   ];
 
   function renderShell(tab) {
-    const crumbs = document.getElementById('crumbs');
-    crumbs.innerHTML = `<span>Clock</span><span> / </span><span>${escapeHtml(TABS.find((t) => t.id === tab).label.replace(/^\S+\s/, ''))}</span>`;
+    document.getElementById('crumbs').replaceChildren();
     const view = document.getElementById('view');
     view.innerHTML = `
       <h1 class="page-title">Clock</h1>
@@ -399,7 +395,7 @@
     const body = document.getElementById('clock-tab-body');
     const subLabel = kind === 'alarm' ? 'alarms' : 'timers';
     body.innerHTML = `
-      <div class="timers-page-sub">Up to 10 ${subLabel} at once. When one goes off, this machine (the server) beeps loudly through its own speakers - not just this browser tab.</div>
+      <div class="timers-page-sub">Up to 10 ${subLabel}. Alerts play on the server.</div>
       ${renderTimerOrAlarmForm(kind)}
     `;
     wireTimerOrAlarmForm(kind);
@@ -497,7 +493,7 @@
   function renderStopwatchTab() {
     const body = document.getElementById('clock-tab-body');
     body.innerHTML = `
-      <div class="timers-page-sub">Up to 10 stopwatches at once. These run on the server too, so they keep correct time even if you switch tabs, close the browser, or the server restarts.</div>
+      <div class="timers-page-sub">Up to 10 stopwatches. Time keeps running when you close this page.</div>
       <div class="panel">
         <div class="timers-form-row">
           <input type="text" id="sw-label" placeholder="Label (e.g. Cardio, Chess clock)" maxlength="60" />
@@ -529,7 +525,7 @@
   async function renderEventsTab() {
     const body = document.getElementById('clock-tab-body');
     body.innerHTML = `
-      <div class="timers-page-sub">Track a countdown to an exam or deadline. Shown here, and on the load-once-per-day banner and in Standby Mode.</div>
+      <div class="timers-page-sub">Upcoming events also appear in Calendar and Standby.</div>
       <form id="event-add-form" class="event-add-form">
         <input type="text" id="event-name-input" placeholder="Event name (e.g. G.C.E. O/L Exam)" maxlength="120" required />
         <input type="date" id="event-date-input" required />

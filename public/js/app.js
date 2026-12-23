@@ -43,6 +43,12 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     else openMobileNav();
   });
   navBackdrop.addEventListener('click', closeMobileNav);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && subsystemNav.classList.contains('open')) {
+      closeMobileNav();
+      navToggle.focus();
+    }
+  });
   // v1.0.5: was a one-time querySelectorAll('button').forEach() here, but
   // subsystem buttons are now created dynamically (see loadAndRenderNav
   // below) - event delegation on the nav itself catches clicks on
@@ -62,14 +68,28 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   let navButtonEls = {}; // subsystem id -> its <button>, rebuilt each loadAndRenderNav() call
   let lastRegistry = null; // last GET /api/settings/subsystems response - see route()
 
-  // v1.0.5: builds the subsystem nav buttons from the server's registry
-  // (lib/subsystems-registry.js) instead of hardcoded HTML, skipping
-  // anything currently hidden. Re-run on every route() call (cheap - a
-  // handful of buttons) so the nav and hide-enforcement below are always
-  // working from the current settings, not a stale snapshot from page
-  // load - e.g. if you change visibility in Settings then click back to
-  // another subsystem, the nav updates immediately.
+  const icons = {
+    lessons: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+    airdrop: 'M3 7h17l-4-4m5 14H4l4 4M20 7l-4 4M4 17l4-4',
+    timers: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+    study: 'M2 9l10-5 10 5-10 5L2 9Zm4 3v5q6 5 12 0v-5m4-3v7',
+    sbm: 'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z',
+    todos: 'M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10M8 11l4 4 10-11',
+    calendar: 'M3 5h18v16H3zM3 10h18M7 3v4m10-4v4M8 14h2m4 0h2m-8 3h2',
+    downloads: 'M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5',
+    printer: 'M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM17 11h1',
+    settings: 'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4v4h4V4zM13 10v4h4v-4zM7 16v4h4v-4z',
+    connection: 'M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1',
+  };
+  function icon(id) {
+    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[id] || icons.lessons}"/></svg>`;
+  }
+  navSettingsBtn.querySelector('.nav-icon').innerHTML = icon('settings');
+  document.querySelector('#server-info-btn .nav-icon').innerHTML = icon('connection');
+
+  let navRequest = 0;
   async function loadAndRenderNav() {
+    const request = ++navRequest;
     let registry;
     try {
       const res = await fetch('/api/settings/subsystems', { cache: 'no-store', signal: AbortSignal.timeout?.(8000) });
@@ -79,6 +99,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     } catch (e) {
       registry = lastRegistry || { subsystems: [], hiddenSubsystems: [], defaultLandingSubsystem: 'lessons' };
     }
+    if (request !== navRequest) return lastRegistry || registry;
     return renderNav(registry);
   }
 
@@ -93,7 +114,8 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       btn.className = 'nav-link';
       btn.id = `nav-${s.id}-btn`;
       btn.title = s.label;
-      btn.innerHTML = `<span class="nav-icon">${escapeHtml(s.icon || '')}</span><span class="nav-name">${escapeHtml(s.label)}</span>`;
+      btn.setAttribute('aria-label', s.label);
+      btn.innerHTML = `<span class="nav-icon">${icon(s.id)}</span><span class="nav-name">${escapeHtml(s.label)}</span>`;
       btn.addEventListener('click', () => { location.hash = s.hash; });
       navLinksEl.appendChild(btn);
       navButtonEls[s.id] = btn;
@@ -101,29 +123,13 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     return registry;
   }
 
-  // ---- Icon / name nav mode --------------------------------------------
-  // v1.3.4: nav labels used to be a single hardcoded string per
-  // subsystem, and inconsistently included an emoji or not (see
-  // CHANGES.md's v1.3.4 section). Every nav button (subsystem links +
-  // Settings) now always renders BOTH a `.nav-icon` and a `.nav-name`
-  // span, and this mode just shows/hides one or the other via a class on
-  // <body> - same markup, same DOM, works identically on mobile's
-  // off-canvas nav and desktop's inline nav since both share the exact
-  // same button structure. Preference is a pure display setting (not
-  // project data), so it's stored in localStorage, not the server config.
-  // v1.3.5: the toggle switch itself moved out of the topbar into
-  // Settings > Navigation (see settings.js's navigationHtml()) - it was
-  // one more thing crowding the header for something you set once and
-  // rarely touch. This module still owns applying the mode (so it can
-  // run on every page, not just Settings), exposed as window.DexNavMode
-  // so Settings' switch has something to call.
   const NAV_MODE_KEY = 'dexNavMode';
   function applyNavMode(mode) {
     document.body.classList.toggle('nav-mode-icon', mode !== 'name');
     document.body.classList.toggle('nav-mode-name', mode === 'name');
   }
   window.DexNavMode = {
-    refresh: registry => { renderNav(registry); window.setSubsystem('settings'); },
+    refresh: registry => { navRequest++; renderNav(registry); window.setSubsystem('settings'); },
     get: () => (localStorage.getItem(NAV_MODE_KEY) === 'name' ? 'name' : 'icon'),
     set: (mode) => {
       localStorage.setItem(NAV_MODE_KEY, mode === 'name' ? 'name' : 'icon');
@@ -155,79 +161,6 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     }[c]));
   }
 
-  // v1.1.2: the "what's new" banner was dumping the raw GitHub release
-  // body (real Markdown - **bold**, "- " lists, "# " headings, etc.)
-  // through escapeHtml() and straight into the page, so it displayed
-  // literally, asterisks/hashes and all, instead of being formatted.
-  // This is a small, dependency-free Markdown -> HTML converter (no
-  // build step in this project, so pulling in a real Markdown library
-  // isn't a great fit for one banner) covering what GitHub release
-  // notes actually use in practice: headings, bold/italic, inline
-  // code, links, bullet/numbered lists, and paragraphs.
-  //
-  // Security note: every text run is escaped via escapeHtml() FIRST,
-  // then the (now inert) escaped text is what gets wrapped in real
-  // tags - so anything that looked like an HTML tag in the release
-  // body can't come back to life as one. Link targets are restricted
-  // to http(s) URLs; anything else falls back to plain text so this
-  // can't be used to smuggle a javascript: URL.
-  function renderMarkdownLite(md) {
-    const escaped = escapeHtml(md).replace(/\r\n/g, '\n');
-
-    // Inline formatting - order matters (code before bold/italic so
-    // markup characters inside `code spans` aren't touched).
-    function inline(text) {
-      text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
-      text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-      text = text.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-      text = text.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
-      text = text.replace(/(^|[^_])_([^_\n]+)_(?!_)/g, '$1<em>$2</em>');
-      text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-        '<a href="$2" target="_blank" rel="noopener">$1</a>');
-      return text;
-    }
-
-    const lines = escaped.split('\n');
-    const htmlParts = [];
-    let listMode = null; // 'ul' | 'ol' | null
-    let para = [];
-
-    function flushPara() {
-      if (para.length) { htmlParts.push(`<p>${inline(para.join(' '))}</p>`); para = []; }
-    }
-    function closeList() {
-      if (listMode) { htmlParts.push(`</${listMode}>`); listMode = null; }
-    }
-
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      const heading = line.match(/^(#{1,6})\s+(.*)$/);
-      const bullet = line.match(/^[-*]\s+(.*)$/);
-      const numbered = line.match(/^\d+\.\s+(.*)$/);
-
-      if (!line) { flushPara(); closeList(); continue; }
-      if (heading) {
-        flushPara(); closeList();
-        const level = Math.min(6, heading[1].length + 2); // keep headings modest inside a modal
-        htmlParts.push(`<h${level}>${inline(heading[2])}</h${level}>`);
-      } else if (bullet) {
-        flushPara();
-        if (listMode !== 'ul') { closeList(); htmlParts.push('<ul>'); listMode = 'ul'; }
-        htmlParts.push(`<li>${inline(bullet[1])}</li>`);
-      } else if (numbered) {
-        flushPara();
-        if (listMode !== 'ol') { closeList(); htmlParts.push('<ol>'); listMode = 'ol'; }
-        htmlParts.push(`<li>${inline(numbered[1])}</li>`);
-      } else {
-        closeList();
-        para.push(line);
-      }
-    }
-    flushPara();
-    closeList();
-    return htmlParts.join('\n');
-  }
-
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.add('show');
@@ -237,10 +170,10 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
 
   // Generic overlay modal, used for the lesson "Details" view. Closes on
   // backdrop click, the × button, or Escape.
+  let activeModal;
   function showModal(titleHtml, bodyHtml) {
-    let overlay = document.getElementById('modal-overlay');
-    if (overlay) overlay.remove();
-    overlay = document.createElement('div');
+    activeModal?.close();
+    const overlay = document.createElement('div');
     overlay.id = 'modal-overlay';
     overlay.className = 'modal-overlay';
     overlay.innerHTML = `
@@ -253,35 +186,17 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       </div>
     `;
     document.body.appendChild(overlay);
-    function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
+    function close() {
+      overlay.remove();
+      document.removeEventListener('keydown', onKey);
+      if (activeModal?.overlay === overlay) activeModal = null;
+    }
     function onKey(e) { if (e.key === 'Escape') close(); }
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     overlay.querySelector('#modal-close-btn').addEventListener('click', close);
     document.addEventListener('keydown', onKey);
-    return { close };
-  }
-
-  // Same look as showModal, but the ONLY way out is the button the
-  // caller wires up in bodyHtml (e.g. its own "OK" button) - no ✕, no
-  // backdrop click, no Escape. Used for the v1.3.0 events banner, which
-  // has to actually be acknowledged (see PROJECT_BRIEFING.md), unlike
-  // the update banner above which is fine being dismissed either way.
-  function showBlockingModal(titleHtml, bodyHtml) {
-    let overlay = document.getElementById('modal-overlay');
-    if (overlay) overlay.remove();
-    overlay = document.createElement('div');
-    overlay.id = 'modal-overlay';
-    overlay.className = 'modal-overlay';
-    overlay.innerHTML = `
-      <div class="modal-box">
-        <div class="modal-header">
-          <div class="modal-title">${titleHtml}</div>
-        </div>
-        <div class="modal-body">${bodyHtml}</div>
-      </div>
-    `;
-    document.body.appendChild(overlay);
-    return { close: () => overlay.remove() };
+    activeModal = { close, overlay };
+    return activeModal;
   }
 
   async function api(path, opts = {}) {
@@ -326,6 +241,8 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   const themeToggleCheckbox = document.getElementById('theme-toggle-checkbox');
   if (themeToggleCheckbox) {
     themeToggleCheckbox.addEventListener('change', async () => {
+      const previous = currentThemeEffective;
+      themeToggleCheckbox.disabled = true;
       const next = themeToggleCheckbox.checked ? 'dark' : 'light';
       // Apply immediately for a snappy toggle, then confirm with the server
       // (which is also where the 24h manual-override hold gets set).
@@ -333,7 +250,8 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       try {
         const t = await api('/api/settings/theme', { method: 'PUT', body: { mode: next } });
         applyTheme(t.effective);
-      } catch (e) { showToast(e.message || 'Could not change theme'); }
+      } catch (e) { applyTheme(previous); showToast(e.message || 'Could not change theme'); }
+      finally { themeToggleCheckbox.disabled = false; }
     });
   }
 
@@ -382,108 +300,23 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   async function showServerInfo() {
     try {
       const info = await api('/api/server-info');
-      const lines = info.addresses.length
-        ? info.addresses.map((a) => `http://${a}:${info.port}`).join('\n')
-        : 'No LAN address detected - check your WiFi connection.';
-      alert('Open this on any phone/PC on the same WiFi:\n\n' + lines);
+      const address = location.protocol === 'https:' ? location.origin + '/app' : location.origin;
+      const lan = info.addresses.map(a => escapeHtml(a)).join(', ');
+      showModal('Connection', `<p class="connection-url">${escapeHtml(address)}</p>
+        ${lan ? `<p class="hint">Server IP · ${lan}</p>` : ''}
+        <p class="hint">Port ${Number(info.port)}</p>`);
     } catch (e) {
-      alert('Could not read server info.');
+      showToast('Could not read server info.');
     }
   }
 
-  // Shows the running server's version at the bottom of every page - if
-  // this doesn't match what you expect after an update, your browser is
-  // showing a cached copy of the page; hard-refresh (Ctrl+Shift+R) to fix.
-  (async () => {
-    try {
-      const info = await api('/api/server-info');
-      document.getElementById('build-footer').textContent = `DEX Labs v${info.version}`;
-    } catch (e) { /* not critical */ }
-  })();
+  // The version link opens release notes on demand, without a startup request to GitHub.
+  api('/api/server-info').then(({ version }) => {
+    const footer = document.getElementById('build-footer');
+    footer.textContent = 'DEX Labs v' + version;
+    footer.href = 'https://github.com/Dex-Dete/DEX-labs/releases/tag/v' + encodeURIComponent(version);
+  }).catch(() => {});
 
-  // v1.0.5: "what's new" banner. Once, right after an update, show the
-  // newest GitHub release's notes in a big modal with a link to the full
-  // releases page and an OK button. Clicking OK tells the server this
-  // version has been seen (GET/POST /api/settings/updates/*), so it
-  // won't show again until DEX Labs updates again to something newer.
-  // Closing any other way (✕/Escape/backdrop) does NOT acknowledge it -
-  // it'll just show again next visit, same as not having seen it yet.
-  (async () => {
-    try {
-      const info = await api('/api/settings/updates/latest');
-      if (!info.shouldShow || !info.release) return;
-      const bodyText = info.release.body ? renderMarkdownLite(info.release.body) : 'No description was provided with this release.';
-      const modal = showModal(
-        `🎉 What's new in v${escapeHtml(info.currentVersion)}${info.release.name ? ' - ' + escapeHtml(info.release.name) : ''}`,
-        `
-          <div class="update-banner-body">${bodyText}</div>
-          <a class="update-banner-link" href="${info.releasesUrl}" target="_blank" rel="noopener">See all releases on GitHub →</a>
-          <div class="update-banner-footer"><button class="btn" id="update-banner-ok-btn">OK</button></div>
-        `
-      );
-      document.getElementById('update-banner-ok-btn').addEventListener('click', async () => {
-        try { await api('/api/settings/updates/ack', { method: 'POST' }); } catch (e) { /* best effort */ }
-        modal.close();
-      });
-    } catch (e) { /* not critical - just skip the banner */ }
-  })();
-
-  // v1.3.0: events banner - once per calendar day, per DEVICE (not
-  // server-wide like the update banner above, which is why this tracks
-  // its "already shown today" flag in localStorage instead of on the
-  // server - the brief specifically asked for per-device here). Lists
-  // time remaining until each upcoming event; has to be dismissed with
-  // OK (see showBlockingModal above), and won't reappear again today on
-  // this device even across reloads/navigation, same end-user behavior
-  // as the update banner just with a different (client-side) mechanism
-  // since the requirement itself is different (per-device, not
-  // per-version-per-server).
-  (async () => {
-    try {
-      const todayKey = new Date().toISOString().slice(0, 10);
-      const storageKey = 'dexlabs-events-banner-shown';
-      if (localStorage.getItem(storageKey) === todayKey) return;
-
-      const upcoming = await window.DexEvents.fetchUpcoming();
-      if (!upcoming.length) return;
-
-      const rows = upcoming.map((ev) => {
-        const days = window.DexEvents.daysUntil(ev.targetDate);
-        return `<div class="events-banner-row"><span class="events-banner-name">${escapeHtml(ev.name)}</span><span class="events-banner-remaining">${escapeHtml(window.DexEvents.formatRemaining(days))}</span></div>`;
-      }).join('');
-
-      showBlockingModal(
-        '📌 Upcoming events',
-        `
-          <div class="events-banner-list">${rows}</div>
-          <div class="update-banner-footer"><button class="btn" id="events-banner-ok-btn">OK</button></div>
-        `
-      );
-      document.getElementById('events-banner-ok-btn').addEventListener('click', () => {
-        localStorage.setItem(storageKey, todayKey);
-        document.getElementById('modal-overlay').remove();
-      });
-    } catch (e) { /* not critical - just skip the banner */ }
-  })();
-
-  // ---------------- Router ----------------
-  // Stop per-view polling when switching tools.
-  // cleared its OWN previous interval when re-entered - but nothing
-  // stopped it when the user navigated AWAY to a completely different
-  // subsystem instead. That meant leaving, say, a running Study focus
-  // session's poll (or a Clock countdown poll) ticking away in the
-  // background - hitting the server and doing DOM work once a second -
-  // for as long as the browser tab stayed open, even hours later on a
-  // completely unrelated page. On a low-end machine those idle-but-
-  // still-running polls add up and are a very plausible source of the
-  // app feeling like it "gets spotty" the longer a session runs. Every
-  // module that owns a poll loop now exposes a `cleanup()` - called
-  // here, once, right before switching to a different subsystem.
-  //
-  // IMPORTANT: this state lives out here at module scope, NOT inside
-  // route() below - route() re-runs on every single hashchange, so a
-  // `let` declared inside it would reset to null on every navigation
-  // and this would never actually fire.
   let activeSubsystemId = null;
   function stopSubsystemPolling(id) {
     if (!id) return;
@@ -520,9 +353,11 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   }
   function updateChips() {
     if (document.hidden) return;
+    const mirrored = document.getElementById('sbm-live-session')?.dataset.kind;
     for (const { key, icon, button } of chips) {
       const session = sessions[key];
-      button.hidden = !session || activeSubsystemId === 'study';
+      button.hidden = !session || (activeSubsystemId === 'sbm' && key === mirrored) ||
+        (activeSubsystemId === 'study' && (parseHash()[1] || 'study') === key);
       if (button.hidden) continue;
       const delta = session.running ? Date.now() - fetchedAt : 0;
       const pomodoro = session.method === 'pomodoro';
@@ -532,15 +367,20 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       button.title = button.textContent;
     }
   }
+  function syncChips(live) {
+    sessions = live;
+    fetchedAt = Date.now();
+    updateChips();
+  }
+  window.addEventListener('dex-live', event => syncChips(event.detail));
   async function refreshChips() {
-    if (document.hidden || refreshing) return;
+    if (document.hidden || refreshing || activeSubsystemId === 'sbm') return;
     refreshing = true;
     try {
-      sessions = await api('/api/study/live');
-      fetchedAt = Date.now();
+      const live = await api('/api/study/live');
+      if (activeSubsystemId !== 'sbm') syncChips(live);
     } catch { /* keep the last known timers while offline */ }
     finally { refreshing = false; }
-    updateChips();
   }
   setInterval(refreshChips, 5000);
   setInterval(updateChips, 1000);
@@ -559,6 +399,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   let navigation = 0;
   async function route() {
     const current = ++navigation;
+    activeModal?.close();
     const parts = parseHash();
     const settings = parts[0] === 'settings';
     // The site settings page can render even if the menu request is still pending.
@@ -574,34 +415,19 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     if (current !== navigation) return;
     const hidden = new Set(registry.hiddenSubsystems || []);
     try {
-      // v1.0.5: forced first-run setup. Until the user has saved their
-      // AirDrop settings once (setupComplete in data/config.json), every
-      // navigation gets bounced to Settings - same idea as an app that
-      // won't let you past onboarding. Settings itself is always exempt
-      // (otherwise nobody could ever reach the form that unblocks them).
-      if (window.Settings) {
-        const ready = await window.Settings.isSetupComplete();
-        if (current !== navigation) return;
-        if (!ready) {
-          window.setSubsystem('settings');
-          return window.Settings.render(true);
-        }
+      if (registry.setupComplete === false) {
+        if (activeSubsystemId) stopSubsystemPolling(activeSubsystemId);
+        activeSubsystemId = 'settings';
+        window.setSubsystem('settings');
+        return window.Settings.render(true);
       }
 
-      // AirDrop and Clock
-      // Stopwatch menus, see public/js/timers.js), and Settings are
-      // separate feature modules (see /js/airdrop.js,
-      // /js/timers.js, /js/settings.js) - dispatch() just forwards to
-      // them rather than reimplementing anything of their own. For
-      // Clock, parts[1] (if present) is which of its 3 menus to open -
-      // e.g. '#/timers/stopwatch' -> render('stopwatch'). Anything NOT
-      // special-cased here falls through to window.DexSubsystems -
-      // that's the zero-app.js-edits path future subsystems use (see
-      // lib/subsystems-registry.js).
       function dispatch(id) {
         const subsystemChanged = id !== activeSubsystemId;
         if (activeSubsystemId && subsystemChanged) stopSubsystemPolling(activeSubsystemId);
+        const fromStandby = activeSubsystemId === 'sbm';
         activeSubsystemId = id;
+        if (fromStandby) refreshChips();
         updateChips();
         window.setSubsystem(id);
         // v1.3.7: retrigger the fade-in animation on #view ONLY when the
@@ -621,11 +447,6 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
         if (id === 'lessons') return renderSubjects();
         if (id === 'airdrop') return window.Airdrop.render();
         if (id === 'timers') return window.Timers.render(parts[1]);
-        // v1.1.5: Study has its own Study/Stats/Calendar sub-tabs, same
-        // "#/<id>/<subtab>" shape as Clock's Timer/Alarm/Stopwatch above -
-        // special-cased here for the same reason: the generic
-        // window.DexSubsystems fallback below calls render() with no
-        // arguments, which would lose which sub-tab was requested.
         if (id === 'study') return window.Study.render(parts[1]);
         if (id === 'settings') return window.Settings.render();
         const generic = window.DexSubsystems && window.DexSubsystems[id];
@@ -648,7 +469,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
         return id;
       }
 
-      if (parts.length === 0) return dispatch(landingId());
+      if (parts.length === 0) return await dispatch(landingId());
 
 
       // v1.0.5: enforce hiding. A hidden subsystem is blocked from direct
@@ -659,34 +480,28 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       const ownerId = parts[0] === 'subject' ? 'lessons' : parts[0];
       if (hidden.has(ownerId)) { location.hash = '#/'; return; }
 
-      // v1.3.0: explicit branch for Lesson Tracker's own hash
-      // ('#/lessons' as of this version - see lib/subsystems-registry.js
-      // for why it's no longer just '#/'), same pattern as every other
-      // built-in subsystem below. This is what actually fixes the bug -
-      // Lesson Tracker no longer relies on parts.length === 0 falling
-      // through to dispatch(landingId()), which only accidentally meant
-      // "Lesson Tracker" when defaultLandingSubsystem was set to it.
-      if (parts[0] === 'lessons') return dispatch('lessons');
-      if (parts[0] === 'airdrop') return dispatch('airdrop');
-      if (parts[0] === 'timers') return dispatch('timers');
+      if (parts[0] === 'lessons') return await dispatch('lessons');
+      if (parts[0] === 'airdrop') return await dispatch('airdrop');
+      if (parts[0] === 'timers') return await dispatch('timers');
       if (parts[0] === 'subject') {
         if (activeSubsystemId && activeSubsystemId !== 'lessons') stopSubsystemPolling(activeSubsystemId);
         activeSubsystemId = 'lessons';
         window.setSubsystem('lessons');
-        if (parts[1] && !parts[2]) return renderSubjectHome(parts[1]);
-        if (parts[1] === undefined) return renderSubjects();
-        if (parts[2] === 'grade' && !parts[3]) return renderGradeChoice(parts[1]);
-        if (parts[2] === 'grade' && parts[3]) return renderLessons(parts[1], parts[3]);
-        if (parts[2] === 'tutes') return renderTutes(parts[1]);
-        return renderSubjects();
+        if (parts[1] && !parts[2]) return await renderSubjectHome(parts[1]);
+        if (parts[1] === undefined) return await renderSubjects();
+        if (parts[2] === 'grade' && !parts[3]) return await renderGradeChoice(parts[1]);
+        if (parts[2] === 'grade' && parts[3]) return await renderLessons(parts[1], parts[3]);
+        if (parts[2] === 'tutes') return await renderTutes(parts[1]);
+        return await renderSubjects();
       }
 
       // Not one of the built-ins above - maybe a subsystem shipped after
       // this file was written, self-registered via window.DexSubsystems.
-      if (window.DexSubsystems && window.DexSubsystems[parts[0]]) return dispatch(parts[0]);
+      if (window.DexSubsystems && window.DexSubsystems[parts[0]]) return await dispatch(parts[0]);
 
-      dispatch(landingId());
+      await dispatch(landingId());
     } catch (e) {
+      if (current !== navigation) return;
       view.innerHTML = `<div class="empty-state">Something went wrong: ${escapeHtml(e.message)}</div>`;
     }
   }
@@ -706,10 +521,10 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   async function renderSubjects() {
     setCrumbs([{ label: 'Subjects', href: '#/lessons' }]);
     view.innerHTML = `<h1 class="page-title">Your Subjects</h1><div class="grid" id="subj-grid"><div class="empty-state">Loading…</div></div>`;
-    const list = await api('/api/subject-folders');
-    const { subjects } = list;
     const grid = document.getElementById('subj-grid');
-    if (!grid) return;
+    const list = await api('/api/subject-folders');
+    if (!grid.isConnected) return;
+    const { subjects } = list;
     grid.innerHTML = subjects.map((s) => `
       <div class="subject-card" style="--tab-color:${colorFor(s.id)}" data-id="${s.id}">
         <h3>${escapeHtml(s.name)}</h3>
@@ -724,7 +539,9 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   }
 
   async function renderSubjectHome(subjectId) {
+    const page = navigation;
     const subjects = await api('/api/subjects');
+    if (page !== navigation) return;
     const subject = subjects.find((s) => s.id === subjectId);
     if (!subject) { location.hash = '#/lessons'; return; }
     setCrumbs([{ label: 'Subjects', href: '#/lessons' }, { label: subject.name, href: `#/subject/${subjectId}` }]);
@@ -746,7 +563,9 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   }
 
   async function renderGradeChoice(subjectId) {
+    const page = navigation;
     const subjects = await api('/api/subjects');
+    if (page !== navigation) return;
     const subject = subjects.find((s) => s.id === subjectId);
     if (!subject) { location.hash = '#/lessons'; return; }
     const categories = subject.categories || [];
@@ -757,13 +576,12 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     ]);
     view.innerHTML = `
       <h1 class="page-title">${escapeHtml(subject.name)} — Choose a category</h1>
-      <div class="hint" style="margin-bottom:10px;">Double-click a category to rename it (e.g. change "Grade 10" to "Revision"). Use ✕ to delete an empty category.</div>
       <div class="choice-row category-row">
         ${categories.map((c) => `
           <div class="choice-tile category-tile" data-id="${c.id}">
             <button class="category-del-btn" title="Delete category" data-id="${c.id}">✕</button>
             <div class="big-label" data-role="label">${escapeHtml(c.name)}</div>
-            <div class="desc">View / add lessons</div>
+            <button type="button" class="category-rename">Rename</button>
           </div>
         `).join('')}
         <div class="choice-tile add-category-tile" id="add-category-tile">
@@ -776,19 +594,17 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
     view.querySelectorAll('.category-tile').forEach((tile) => {
       const catId = tile.dataset.id;
       tile.addEventListener('click', (e) => {
-        if (e.target.closest('[data-role="label"]') && tile.classList.contains('editing')) return;
-        if (e.target.closest('.category-del-btn')) return;
+        if (e.target.closest('button')) return;
         location.hash = `#/subject/${subjectId}/grade/${catId}`;
       });
-      const label = tile.querySelector('[data-role="label"]');
-      label.addEventListener('dblclick', async (e) => {
+      tile.querySelector('.category-rename').addEventListener('click', async (e) => {
         e.stopPropagation();
         const current = categories.find((c) => c.id === catId);
         const name = prompt('Rename category:', current ? current.name : '');
         if (!name || !name.trim()) return;
         try {
           await api(`/api/subjects/${subjectId}/categories/${catId}`, { method: 'PATCH', body: { name: name.trim() } });
-          renderGradeChoice(subjectId);
+          if (page === navigation) await renderGradeChoice(subjectId);
         } catch (err) {
           showToast(err.message);
         }
@@ -803,7 +619,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
         if (!confirm(`Delete category "${current ? current.name : catId}"? This only works if it has no lessons in it.`)) return;
         try {
           await api(`/api/subjects/${subjectId}/categories/${catId}`, { method: 'DELETE' });
-          renderGradeChoice(subjectId);
+          if (page === navigation) await renderGradeChoice(subjectId);
         } catch (err) {
           showToast(err.message);
         }
@@ -815,7 +631,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       if (!name || !name.trim()) return;
       try {
         await api(`/api/subjects/${subjectId}/categories`, { method: 'POST', body: { name: name.trim() } });
-        renderGradeChoice(subjectId);
+        if (page === navigation) await renderGradeChoice(subjectId);
       } catch (err) {
         showToast(err.message);
       }
@@ -823,7 +639,9 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   }
 
   async function renderLessons(subjectId, grade) {
+    const page = navigation;
     const subjects = await api('/api/subjects');
+    if (page !== navigation) return;
     const subject = subjects.find((s) => s.id === subjectId);
     if (!subject) { location.hash = '#/lessons'; return; }
     const category = (subject.categories || []).find((c) => c.id === grade);
@@ -847,9 +665,18 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       <div id="lessons-wrap"><div class="empty-state">Loading…</div></div>
     `;
 
+    const wrap = document.getElementById('lessons-wrap');
+    let revision = 0;
     async function loadLessons() {
-      const lessons = await api(`/api/subjects/${subjectId}/lessons?grade=${grade}`);
-      const wrap = document.getElementById('lessons-wrap');
+      if (!wrap.isConnected) return;
+      const current = ++revision;
+      let lessons;
+      try { lessons = await api(`/api/subjects/${subjectId}/lessons?grade=${grade}`); }
+      catch (error) {
+        if (current === revision) wrap.textContent = error.message;
+        return;
+      }
+      if (!wrap.isConnected || current !== revision) return;
       if (lessons.length === 0) {
         wrap.innerHTML = `<div class="empty-state">No lessons yet. Paste a YouTube link above to add the first one.</div>`;
         return;
@@ -874,8 +701,10 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       wrap.querySelectorAll('.del-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
           if (!confirm('Remove this lesson?')) return;
-          await api(`/api/lessons/${btn.dataset.id}`, { method: 'DELETE' });
-          loadLessons();
+          try {
+            await api(`/api/lessons/${btn.dataset.id}`, { method: 'DELETE' });
+            loadLessons();
+          } catch (error) { showToast(error.message); }
         });
       });
       wrap.querySelectorAll('.info-btn').forEach((btn) => {
@@ -884,6 +713,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
           const modal = showModal('Loading…', '<div class="empty-state">Fetching details from YouTube…</div>');
           try {
             const details = await api(`/api/lessons/${btn.dataset.id}/details`);
+            if (!modal.overlay.isConnected) return;
             modal.close();
             showModal(
               escapeHtml(details.title || lesson.title),
@@ -891,6 +721,7 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
                <a class="btn" href="${escapeHtml(lesson.url)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px;text-decoration:none;">Open on YouTube</a>`
             );
           } catch (e) {
+            if (!modal.overlay.isConnected) return;
             modal.close();
             showModal(escapeHtml(lesson.title), `<p class="modal-description">${escapeHtml(e.message)}</p>`);
           }
@@ -943,7 +774,9 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
   }
 
   async function renderTutes(subjectId) {
+    const page = navigation;
     const subjects = await api('/api/subjects');
+    if (page !== navigation) return;
     const subject = subjects.find((s) => s.id === subjectId);
     if (!subject) { location.hash = '#/lessons'; return; }
     setCrumbs([
@@ -964,9 +797,18 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       <div id="tutes-wrap"><div class="empty-state">Loading…</div></div>
     `;
 
+    const wrap = document.getElementById('tutes-wrap');
+    let revision = 0;
     async function loadTutes() {
-      const tutes = await api(`/api/subjects/${subjectId}/tutes`);
-      const wrap = document.getElementById('tutes-wrap');
+      if (!wrap.isConnected) return;
+      const current = ++revision;
+      let tutes;
+      try { tutes = await api(`/api/subjects/${subjectId}/tutes`); }
+      catch (error) {
+        if (current === revision) wrap.textContent = error.message;
+        return;
+      }
+      if (!wrap.isConnected || current !== revision) return;
       if (tutes.length === 0) {
         wrap.innerHTML = `<div class="empty-state">No files yet. Add a tute above.</div>`;
         return;
@@ -985,8 +827,10 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
       wrap.querySelectorAll('.del-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
           if (!confirm('Delete this file? This cannot be undone.')) return;
-          await api(`/api/tutes/${btn.dataset.id}`, { method: 'DELETE' });
-          loadTutes();
+          try {
+            await api(`/api/tutes/${btn.dataset.id}`, { method: 'DELETE' });
+            loadTutes();
+          } catch (error) { showToast(error.message); }
         });
       });
     }

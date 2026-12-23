@@ -1,27 +1,7 @@
-// v1.0.5: two related-but-separate things live here, both new:
-//
-// 1. Installation settings (GET/PUT /api/settings) - AirDrop's max usage
-//    cap and save location, plus the `setupComplete` flag the frontend
-//    uses to force a first-run visit to the Settings page before letting
-//    the user go anywhere else. Backed by data/config.json via
-//    lib/config-store.js (same file the port already lives in), so it
-//    survives updates untouched, same as everything else in data/.
-//
-// 2. "What's new" update banner (GET /api/updates/latest, POST
-//    /api/updates/ack) - fetches the latest GitHub release's notes so
-//    the frontend can show them once after an update, then remembers
-//    (server-side, via lastAcknowledgedUpdateVersion) that this version
-//    has already been acknowledged so it doesn't nag on every visit.
 const express = require('express');
 const path = require('path');
 const config = require('../lib/config-store');
 const registry = require('../lib/subsystems-registry');
-const VERSION = require('../package.json').version;
-
-const REPO_OWNER = 'Dex-Dete';
-const REPO_NAME = 'DEX-labs';
-const RELEASES_PAGE_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`;
-
 const router = express.Router();
 
 function publicSettings() {
@@ -38,13 +18,7 @@ function publicSettings() {
 }
 
 // ---------------- Theme (v1.3.0 - global dark/light mode) ----------------
-// One shared theme state in config.json, same model as every other
-// setting in this file (hiddenSubsystems, defaultLandingSubsystem, etc.)
-// - this app is a single personal server, so "global across my devices"
-// is the existing convention, not a new one. The events banner (see
-// routes/events.js) is the one place that's deliberately per-device
-// instead, because the brief specifically asked for that.
-//
+// Theme preferences apply to all devices.
 // themeMode is 'auto' | 'dark' | 'light'. Manually toggling sets it to
 // 'dark'/'light' and starts a 24h hold (themeOverrideUntil). Auto mode
 // resumes on its own once the hold expires - checked lazily here (no
@@ -256,7 +230,7 @@ router.get('/subsystems', (req, res) => {
   const visible = ids.filter(id => !hiddenSubsystems.includes(id));
   const preferred = cfg.defaultLandingSubsystem;
   res.json({
-    subsystems: registry.all(), hiddenSubsystems,
+    subsystems: registry.all(), hiddenSubsystems, setupComplete: !!cfg.setupComplete,
     defaultLandingSubsystem: visible.includes(preferred) ? preferred : visible[0],
   });
 });
@@ -300,75 +274,6 @@ router.put('/subsystems', (req, res) => {
     hiddenSubsystems: saved.hiddenSubsystems,
     defaultLandingSubsystem: saved.defaultLandingSubsystem,
   });
-});
-
-// ---------------- Update announcement ----------------
-// Simple in-process cache so a burst of page loads (multiple devices on
-// the LAN opening the site around the same time) doesn't hammer GitHub's
-// API - the release notes for a given version don't change minute to
-// minute.
-let releaseCache = { fetchedAt: 0, data: null };
-const CACHE_MS = 10 * 60 * 1000; // 10 minutes
-
-async function fetchLatestRelease() {
-  if (releaseCache.data && Date.now() - releaseCache.fetchedAt < CACHE_MS) {
-    return releaseCache.data;
-  }
-  const url = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
-  const resp = await fetch(url, {
-    signal: AbortSignal.timeout(5000),
-    headers: { 'User-Agent': 'DEX-Labs-App', Accept: 'application/vnd.github+json' },
-  });
-  if (!resp.ok) throw new Error(`GitHub API returned ${resp.status}`);
-  const json = await resp.json();
-  const data = {
-    tag: (json.tag_name || '').replace(/^v/i, ''),
-    name: json.name || json.tag_name || '',
-    body: json.body || '',
-    htmlUrl: json.html_url || RELEASES_PAGE_URL,
-    publishedAt: json.published_at || null,
-  };
-  releaseCache = { fetchedAt: Date.now(), data };
-  return data;
-}
-
-// GET /api/updates/latest - tells the frontend whether to show the "what's
-// new" banner and, if so, with what content. `shouldShow` is true only
-// when: (a) we could reach GitHub, (b) that release's tag matches the
-// version actually running right now (so we never show notes for a
-// release that hasn't been installed yet), and (c) the user hasn't
-// already clicked OK for this version.
-router.get('/updates/latest', async (req, res) => {
-  try {
-    const release = await fetchLatestRelease();
-    const cfg = config.get();
-    const alreadyAcked = cfg.lastAcknowledgedUpdateVersion === VERSION;
-    const matchesRunningVersion = release.tag === VERSION;
-    res.json({
-      currentVersion: VERSION,
-      releasesUrl: RELEASES_PAGE_URL,
-      release,
-      shouldShow: matchesRunningVersion && !alreadyAcked,
-    });
-  } catch (e) {
-    // Not being able to reach GitHub just means "don't show the banner
-    // right now" - never break the rest of the site over this.
-    res.json({
-      currentVersion: VERSION,
-      releasesUrl: RELEASES_PAGE_URL,
-      release: null,
-      shouldShow: false,
-      error: e.message,
-    });
-  }
-});
-
-// POST /api/updates/ack - "OK, stop showing this." Remembers the CURRENT
-// running version as acknowledged, so the banner only reappears once the
-// app updates again to something newer.
-router.post('/updates/ack', (req, res) => {
-  config.set({ lastAcknowledgedUpdateVersion: VERSION });
-  res.json({ ok: true, acknowledgedVersion: VERSION });
 });
 
 module.exports = router;
