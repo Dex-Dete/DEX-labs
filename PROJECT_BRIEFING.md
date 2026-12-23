@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.19.3 (for future sessions)
+
+Keep dexap0 unmanaged on Fedora shared radios. Use the account-only systemd socket, hostapd and volatile dexbr0 bridge. Keep helper inputs bounded, keep secrets out of command arguments and test enable, cap changes and disable without disconnecting the uplink. Keep the installer and linux/repeater.py together.
+
 ## v1.19.2 (for future sessions)
 
 Keep Fedora virtual AP setup opt-in and privileged only during installation. Never replace the active Wi-Fi station. Match its frequency when the AP shares its radio, preserve automatic channel selection on separate adapters, and test both cases. Keep NetworkManager profiles user-scoped.
