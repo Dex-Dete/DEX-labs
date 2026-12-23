@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.16.0 (for future sessions)
+
+Use the shared folder cards in Lesson Tracker and the three timer pickers. Keep selection separate by subject store. Validate optional folderId inside the subject creation transaction. Keep All subjects available when folders exist, preserve drag and touch moves, and leave Stats flat.
+
 ## v1.15.1 (for future sessions)
 
 Keep the shared login form to one current-password input. Create the confirmation field only during setup so label styles cannot expose it to returning users.

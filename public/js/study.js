@@ -285,20 +285,12 @@
     }
     const { subjects } = list;
     body.innerHTML = `
-      <div class="study-page-sub">Pick a subject, or add a new one, then start studying.</div>
-      <div class="panel">
-        <div class="form-row">
-          <input type="text" id="study-new-subject" placeholder="New subject (e.g. Chemistry)" maxlength="60" />
-          <button class="btn" id="study-add-subject-btn">Add</button>
-        </div>
-        <div id="study-add-error"></div>
-      </div>
       <div class="study-subjects-grid" id="study-subjects-grid"></div>
       <div id="study-method-panel"></div>
     `;
     const grid = document.getElementById('study-subjects-grid');
     if (subjects.length === 0) {
-      grid.innerHTML = `<div class="empty-state">No subjects yet - add one above to get started.</div>`;
+      grid.innerHTML = `<div class="empty-state">Add your first subject to start studying.</div>`;
     } else {
       subjects.forEach((s) => {
         const color = colorForSubject(s);
@@ -339,22 +331,7 @@
       });
     }
 
-    SubjectFolders.mount(grid, list, '/api/study', api, renderSubjectPicker, showToast);
-    document.getElementById('study-add-subject-btn').addEventListener('click', async () => {
-      const input = document.getElementById('study-new-subject');
-      const errBox = document.getElementById('study-add-error');
-      errBox.innerHTML = '';
-      try {
-        await api('/api/study/subjects', { method: 'POST', body: { name: input.value } });
-        input.value = '';
-        renderSubjectPicker();
-      } catch (e) {
-        errBox.innerHTML = `<div class="add-error">${escapeHtml(e.message)}</div>`;
-      }
-    });
-    document.getElementById('study-new-subject').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') document.getElementById('study-add-subject-btn').click();
-    });
+    SubjectFolders.mount(grid, list, '/api/study', api, renderSubjectPicker, showToast, true);
   }
 
   function renderMethodPanel(subject, settings) {

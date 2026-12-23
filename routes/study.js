@@ -21,7 +21,7 @@ router.get('/subjects', sessionRoute(async (req, res) => {
 
 router.post('/subjects', sessionRoute(async (req, res) => {
   try {
-    res.status(201).json(await store.addSubject(req.body.name));
+    res.status(201).json(await store.addSubject(req.body.name, req.body.folderId));
   } catch (e) { handleError(res, e); }
 }));
 

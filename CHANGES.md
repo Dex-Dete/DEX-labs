@@ -1,3 +1,9 @@
+# DEX Labs v1.16.0 - Changes
+
+Choose a folder card to see its subjects, or use All subjects to browse everything. Drag a subject onto a folder or use its menu. New subjects go directly into the selected folder.
+
+New folder and Add subject sit together above the cards. Open the selected folder’s ••• menu to rename or delete it. Empty Unfiled stays out of the way. Stats still show individual subjects.
+
 # DEX Labs v1.15.1 - Changes
 
 Sign in with one password field. Only first-time setup and password changes ask you to confirm a new password.

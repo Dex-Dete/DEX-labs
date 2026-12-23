@@ -77,9 +77,15 @@ module.exports = function createLessonsRouter(uploadRoot) {
       let id = db.slugify(name);
       if (findSubject(data, id)) id = db.genId('subj');
       const subject = { id, name, categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })) };
+      const { folderId } = req.body;
+      if (folderId != null) {
+        if (!data.folders?.some(f => f.id === folderId)) return { error: 'Folder not found.' };
+        subject.folderId = folderId;
+      }
       data.subjects.push(subject);
       return subject;
     });
+    if (result.error) return res.status(400).json(result);
     res.status(201).json(result);
   });
 

@@ -715,21 +715,12 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
         <h3>${escapeHtml(s.name)}</h3>
         <div class="meta">Grades &amp; Tutes</div>
       </div>
-    `).join('') + `<div class="add-card" id="add-subject-card">+ Add subject</div>`;
+    `).join('');
 
     grid.querySelectorAll('.subject-card').forEach((card) => {
       card.addEventListener('click', () => { location.hash = `#/subject/${card.dataset.id}`; });
     });
-    document.getElementById('add-subject-card').addEventListener('click', async () => {
-      const name = prompt('New subject name:');
-      if (!name || !name.trim()) return;
-      try {
-        await api('/api/subjects', { method: 'POST', body: { name: name.trim() } });
-        showToast('Subject added');
-        renderSubjects();
-      } catch (e) { showToast(e.message); }
-    });
-    SubjectFolders.mount(grid, list, '/api', api, renderSubjects, showToast);
+    SubjectFolders.mount(grid, list, '/api', api, renderSubjects, showToast, true);
   }
 
   async function renderSubjectHome(subjectId) {
