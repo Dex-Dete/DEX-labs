@@ -13,7 +13,6 @@ button{margin-top:24px;background:#edc472;border:0;color:#11172a;font-weight:700
 </style></head><body><main><strong>DEX Labs</strong><h1>Private access</h1>
 <p id="note">Checking this device…</p><form hidden>
 <label>Password<input name="password" type="password" minlength="6" autocomplete="current-password" required></label>
-<label hidden>Confirm password<input name="repeat" type="password" autocomplete="new-password"></label>
 <button>Sign in</button><div role="alert"></div></form></main>
 <script>
 const form=document.querySelector('form'), note=document.querySelector('#note');
@@ -22,12 +21,24 @@ fetch('/auth/status',{cache:'no-store'}).then(r=>r.json()).then(({setup,allowed,
   if(setup&&!allowed){note.textContent='The owner needs to set a password on the server or a trusted device first.';return;}
   document.querySelector('h1').textContent=setup?'Create your password':'Welcome back';
   note.textContent=(setup?'Use at least 6 characters. ':'')+'This browser stays signed in for 90 days.';
-  const {password,repeat}=form.elements, button=form.querySelector('button'), error=form.querySelector('[role=alert]');
-  if(setup){password.autocomplete='new-password';repeat.parentElement.hidden=false;repeat.required=true;button.textContent='Create password';}
+  const {password}=form.elements, button=form.querySelector('button'), error=form.querySelector('[role=alert]');
+  if(setup){
+    password.autocomplete='new-password';
+    const label=document.createElement('label');
+    label.textContent='Confirm password';
+    const repeat=document.createElement('input');
+    repeat.name='repeat';
+    repeat.type='password';
+    repeat.autocomplete='new-password';
+    repeat.required=true;
+    label.append(repeat);
+    button.before(label);
+    button.textContent='Create password';
+  }
   form.hidden=false;
   form.onsubmit=async event=>{
     event.preventDefault();
-    if(setup&&password.value!==repeat.value){error.textContent='Passwords do not match.';return;}
+    if(setup&&password.value!==form.elements.repeat.value){error.textContent='Passwords do not match.';return;}
     button.disabled=true;
     try{
       const r=await fetch('/auth/'+(setup?'setup':'login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:password.value})});

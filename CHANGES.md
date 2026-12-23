@@ -1,3 +1,7 @@
+# DEX Labs v1.15.1 - Changes
+
+Sign in with one password field. Only first-time setup and password changes ask you to confirm a new password.
+
 # DEX Labs v1.15.0 - Changes
 
 Create, rename and collapse subject folders in Lesson Tracker and Study. Drag cards between folders or use the menu on a card. Deleting a folder returns its subjects to Unfiled and keeps their lessons and history.
