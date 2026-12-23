@@ -18,6 +18,20 @@ On Debian or Ubuntu install network-manager, python3-dbus, dnsmasq-base and ipro
 
 NetworkManager shares the host's default route using IPv4 NAT and DHCP. This creates a separate network. Only share with trusted clients, who may be able to reach local services. The temporary profile disappears when the plugin exits. Passwords stay in a private local settings file in plaintext. Protect the installation and any full-directory backups.
 
+### One Wi-Fi adapter on Fedora
+
+For Intel adapters that support a managed connection and an AP together, check the valid interface combinations in `iw list`. The same combination must include managed and AP. Use the connected interface listed by `nmcli device status` in place of wlo1. From the installation folder as the account running DEX Labs, run this once.
+
+```sh
+sudo bash linux/setup-repeater.sh wlo1
+```
+
+This installs iproute-tc if needed and starts a systemd service that creates dexap0 at boot. A polkit rule gives this account NetworkManager connection control, permission to modify its own profiles and permission to share password-protected Wi-Fi even without a desktop session. These permissions apply to the account’s other programs too. The app continues to run without root.
+
+Select dexap0 in Settings and choose Retry or Enable. The plugin selects the uplink channel each time it starts. If the uplink changes channels, restart the plugin. Driver and regulatory restrictions can prevent AP operation on some channels. Try a 2.4 GHz uplink or a separate adapter if necessary.
+
+To remove the secondary interface, service and permission rule, disable the plugin and run `sudo bash linux/setup-repeater.sh --remove`. This leaves iproute-tc installed.
+
 ## Build a plugin with Node.js or an AI coding assistant
 
 Create `data/private/extensions/hello/` under the installation. Use a unique lowercase folder name starting with a letter and containing letters, digits or hyphens (48 characters maximum). Reserve `wifi-repeater` for the built-in plugin. Review code and dependencies before enabling. Plugins have the same filesystem, network and process permissions as DEX Labs. Only install code you trust.

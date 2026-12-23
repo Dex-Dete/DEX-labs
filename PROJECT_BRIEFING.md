@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.19.2 (for future sessions)
+
+Keep Fedora virtual AP setup opt-in and privileged only during installation. Never replace the active Wi-Fi station. Match its frequency when the AP shares its radio, preserve automatic channel selection on separate adapters, and test both cases. Keep NetworkManager profiles user-scoped.
+
 ## v1.19.1 (for future sessions)
 
 Plugins use the same sign-in and origin checks as the rest of DEX Labs. Keep remote management working for signed-in devices over private HTTPS. Test listing, saving, enabling and disabling without a setup identity. Keep plugin code installation on the host.

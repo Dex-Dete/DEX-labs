@@ -1,3 +1,7 @@
+# DEX Labs v1.19.2 - Changes
+
+Wi-Fi Repeater now matches the connected Wi-Fi channel when the hotspot and uplink share a radio. Supported Fedora adapters can use a second virtual interface with the [one-time setup](https://github.com/Dex-Dete/DEX-labs/blob/v1.19.2/docs/plugins.md#one-wi-fi-adapter-on-fedora). The setup requires administrator privileges on Fedora. Hotspot profiles are private to the DEX Labs user and the plugin reports NetworkManager activation errors in the settings page.
+
 # DEX Labs v1.19.1 - Changes
 
 Open Plugins from any device signed in to your private DEX Labs site. You can enable, disable and configure installed plugins, including Wi-Fi Repeater on Linux, without opening localhost on the server. The usual login and same-origin protections still apply.

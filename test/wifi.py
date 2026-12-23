@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib/plugins'))
 import wifi
@@ -14,6 +15,26 @@ class Repeater(unittest.TestCase):
             self.assertRaises(ValueError, wifi.choose, [active, spare], 'uplink')
             self.assertIs(wifi.choose([active, spare], ''), spare)
         self.assertRaises(ValueError, wifi.choose, [spare], '')
+
+    def test_shared_radio(self):
+        target = dict(type=2, state=30, name='dexap0', ap=True)
+        station = dict(type=2, state=100, name='wlo1', path='/station', ap=True)
+        with self.assertRaisesRegex(ValueError, 'setup-repeater.sh wlo1'):
+            wifi.choose([station], '')
+        devices = [station, target]
+        self.assertIs(wifi.choose(devices, ''), target)
+        config = {'802-11-wireless': {}}
+        with patch.object(wifi, 'radio', return_value='phy0'):
+            for freq, band, channel in [(2417, 'bg', 2), (5180, 'a', 36)]:
+                def get(path, interface, key):
+                    return '/ap' if key == 'ActiveAccessPoint' else freq
+                wifi.match_uplink(config, target, devices, get)
+                self.assertEqual(config['802-11-wireless'], dict(band=band, channel=channel))
+        with patch.object(wifi, 'radio', side_effect=['phy0', 'phy1']):
+            config = {'802-11-wireless': {}}
+            wifi.match_uplink(config, target, devices, None)
+            self.assertEqual(config['802-11-wireless'], {})
+        self.assertRaises(ValueError, wifi.channel_for, 5955)
 
     def test_profile(self):
         for limit in (0, 25):
