@@ -1,3 +1,11 @@
+# DEX Labs v1.19.0 - Changes
+
+**Plugins** lets you enable, disable and configure trusted local programs on Windows and Linux. Enabled plugins start with DEX Labs. Platform icons and (W), (L) or (W/L) labels show which hosts are supported. See [the plugin guide](https://github.com/Dex-Dete/DEX-labs/blob/v1.19.0/docs/plugins.md) for a working example.
+
+**Wi-Fi Repeater (L)** shares Ethernet or Wi-Fi through a free NetworkManager AP interface. Set the network name, password and combined client download cap. Run an optional Cloudflare host speed test. Wi-Fi uplinks require a second adapter or a separate AP interface. Manage plugins from localhost.
+
+Fedora users can use the Linux archive and install the optional dependencies with `sudo dnf install NetworkManager-wifi python3-dbus dnsmasq iproute-tc`. The ZIP supports Windows and the existing Linux updater.
+
 # DEX Labs v1.18.0 - Changes
 
 **Reborn** brings live customization to Settings → Appearance. Choose Notebook, Fjord, Grove, Clay, Iris or Graphite. Each has a light and dark palette, coordinated headings, backgrounds and corners.

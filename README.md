@@ -7,6 +7,7 @@ DEX Labs is a self-hosted study app for Windows and Linux. A single Node.js appl
 | Lesson Tracker | Organize subjects and categories, import YouTube links and playlists, mark videos watched and attach files |
 | AirDrop | Share temporary files and clipboard text between trusted devices |
 | Printer | [Prepare and preview A4 documents, print on a Linux USB host and manage jobs](docs/printer.md) |
+| Plugins | [Manage trusted local programs and share a Linux internet connection over Wi-Fi](docs/plugins.md) |
 | Clock | Run timers, alarms, stopwatches and event countdowns |
 | Study | Time focus, recording and paper sessions, review statistics and use the calendar |
 | To-Do | Organize tasks with lists, priorities, due times, notes and checklists |

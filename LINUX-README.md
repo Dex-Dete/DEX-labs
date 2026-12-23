@@ -39,3 +39,7 @@ Linux scripts need Bash and procfs. Restore executable permissions after extract
 Desktop features can use PyGObject and GTK 3 for the tray, wl-copy or xclip/xsel for clipboard sharing, and paplay, aplay or ffplay for sound. Availability depends on the desktop session.
 
 Check logs.txt and landing-page/logs.txt for errors. A busy port should be resolved by selecting another port. Keep independent backups of both data directories, attachments, other user files and configuration before updates. The manual updater does not verify signatures or automatically roll back. Do not use it for an unapproved development build.
+
+## Fedora and Wi-Fi Repeater
+
+Use the Linux tar.gz from [GitHub Releases](https://github.com/Dex-Dete/DEX-labs/releases/latest). Extract it into a writable directory and run `./install.sh` as your normal user. Existing installations can use the release ZIP with `./update.sh`. For the optional hotspot on Fedora, run `sudo dnf install NetworkManager-wifi python3-dbus dnsmasq iproute-tc`. NetworkManager should be running and managing the adapters. See [Plugins](docs/plugins.md) for configuration and hardware requirements.

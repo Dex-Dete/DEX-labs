@@ -1,0 +1,23 @@
+.plugins { max-width: 840px; margin: 0 auto; overflow-wrap: anywhere; }
+.plugins article, .plugins details {
+  padding: clamp(16px, 4vw, 28px);
+  margin: 18px 0;
+  background: var(--card);
+  border: 1px solid var(--margin);
+  border-radius: 16px;
+}
+.plugins p { color: var(--ink-soft); line-height: 1.55; margin: 12px 0 20px; }
+.plugins h2, .plugins h3 { margin: 0; }
+.plugins summary { cursor: pointer; font-weight: bold; }
+.plugins a { color: var(--ink); }
+.plugins .btn { text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+.plug-row, .plug-os, .plug-state { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.plug-os, .plug-state { font: 600 .85rem system-ui; gap: 5px; color: var(--ink-soft); }
+.plug-state { margin-left: auto; }
+.plug-state::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--margin); }
+.plug-state.live::before { background: var(--success); }
+.plugins form, .plug-test { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--margin); }
+.plug-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr)); gap: 18px; margin-bottom: 20px; }
+.plug-fields label { display: grid; align-content: end; gap: 8px; font-weight: 600; }
+.plug-fields input { width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--margin); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
+.plug-message:not(:empty) { padding: 12px; margin-top: 16px; border-left: 4px solid var(--highlight); background: var(--paper); }
