@@ -1,6 +1,6 @@
 # Plugins
 
-Sign in on localhost and open **Plugins**. The letters indicate the server platforms each program supports. (W) is Windows, (L) is Linux and (W/L) supports both. New plugins start disabled. **Enable** starts the program now and on subsequent server starts. **Disable** stops it and cancels autostart. If a start fails, check Settings and choose Retry or Disable. Refresh status to check for later exits. Hiding Plugins in navigation leaves programs running.
+Sign in from any device using your private DEX Labs HTTPS address or localhost and open **Plugins**. The letters indicate the server platforms each program supports. (W) is Windows, (L) is Linux and (W/L) supports both. New plugins start disabled. **Enable** starts the program now and on subsequent server starts. **Disable** stops it and cancels autostart. If a start fails, check Settings and choose Retry or Disable. Refresh status to check for later exits. Hiding Plugins in navigation leaves programs running.
 
 ## Wi-Fi Repeater (L)
 
