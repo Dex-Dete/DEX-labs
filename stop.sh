@@ -10,6 +10,9 @@ source "$(pwd)/linux/common.sh"
 echo "Stopping DEX Labs..."
 
 dex_stop_pidfile tray
+if dex_systemd_managed; then
+  systemctl --user stop dex-labs.service dex-landing.service
+fi
 dex_stop_pidfile server
 dex_stop_pidfile landing
 

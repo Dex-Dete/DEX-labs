@@ -698,6 +698,10 @@ test('trusted plugins start only on enable, restart with settings, autostart and
   fs.writeFileSync(path.join(folder, 'index.js'), `
     const fs = require('node:fs');
     process.stdin.once('data', data => {
+      if (fs.existsSync('fail-once')) {
+        fs.unlinkSync('fail-once');
+        process.exit(1);
+      }
       fs.appendFileSync('runs', JSON.parse(data).text + '!');
       console.log('READY');
     });
@@ -718,10 +722,11 @@ test('trusted plugins start only on enable, restart with settings, autostart and
   const next = create();
   await post('disable');
   const second = await listen(http.createServer(express().use(next.router)));
+  fs.writeFileSync(path.join(folder, 'fail-once'), '');
   next.autostart();
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 350; i++) {
     const list = await request('/', 'GET', undefined, 200, second);
-    if (!list.find(p => p.id === 'hello').busy) break;
+    if (list.find(p => p.id === 'hello').running) break;
     await new Promise(resolve => setTimeout(resolve, 30));
   }
   await request('/hello/disable', 'POST', {}, 200, second);

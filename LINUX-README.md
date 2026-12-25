@@ -43,3 +43,13 @@ Check logs.txt and landing-page/logs.txt for errors. A busy port should be resol
 ## Fedora and Wi-Fi Repeater
 
 Use the Linux tar.gz from [GitHub Releases](https://github.com/Dex-Dete/DEX-labs/releases/latest). Extract it into a writable directory and run `./install.sh` as your normal user. Existing installations can use the release ZIP with `./update.sh`. For the optional hotspot on Fedora, run `sudo dnf install NetworkManager-wifi python3-dbus dnsmasq iproute-tc`. NetworkManager should be running and managing the adapters. See [Plugins](docs/plugins.md) for configuration and hardware requirements.
+
+## Start at boot without desktop login
+
+After installation, run `bash linux/setup-boot.sh` as the installation owner on a systemd host with /usr/bin/node. This enables lingering for your account, so all enabled user services can run before login and after logout. The home directory must be available at boot. Retain permission to bind the landing page port or configure a high port. Keep this installation in place while enabled.
+
+Check both servers with `systemctl --user status dex-labs dex-landing`. Both use their usual logs.txt files. The desktop login launcher starts the tray without duplicating servers. Use restart.sh to restart both. Enabled plugins retry automatically when networking is late or a plugin exits. Disable a plugin to cancel retries.
+
+On Fedora, follow docs/plugins.md for single-radio setup. Rerun the updated setup-repeater.sh once if an earlier version installed the socket with network dependencies.
+
+Run `bash linux/setup-boot.sh --remove` to stop and remove both services. Account lingering is shared with other applications and remains enabled. If no other services need it, run `sudo loginctl disable-linger "$USER"`. Run start.sh to resume desktop mode.

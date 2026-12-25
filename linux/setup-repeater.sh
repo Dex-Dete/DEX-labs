@@ -62,10 +62,6 @@ ExecStop=/usr/bin/iw dev dexap0 del
 WantedBy=multi-user.target
 UNIT
 cat > "$socket" <<UNIT
-[Unit]
-Requires=dex-repeater.service
-After=dex-repeater.service
-
 [Socket]
 ListenStream=/run/dex-repeater.sock
 SocketUser=$SUDO_USER
