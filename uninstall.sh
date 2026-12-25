@@ -8,6 +8,9 @@ source "$(pwd)/linux/common.sh"
 echo "Stopping DEX Labs if it's running..."
 "$APP_ROOT/stop.sh" >/dev/null 2>&1
 
+if dex_systemd_managed; then
+  bash "$APP_ROOT/linux/setup-boot.sh" --remove || exit 1
+fi
 echo "Removing auto-start..."
 rm -f "$HOME/.config/autostart/dex-labs.desktop"
 

@@ -1,3 +1,9 @@
+# DEX Labs v1.20.1 - Changes
+
+Linux users can run `bash linux/setup-boot.sh` after installation to start DEX Labs and the landing page at boot without a desktop login. Separate systemd user services restart each server independently. The desktop launcher still starts the tray when you log in.
+
+Enabled plugins now retry after startup failures or unexpected exits, with delays increasing from 5 seconds to a maximum of 2 minutes. Disabling a plugin cancels recovery. Fedora repeater setup now waits for the secondary Wi-Fi interface in the worker only, preventing the socket startup cycle. Existing affected Fedora installations should rerun the repeater setup once.
+
 # DEX Labs v1.20.0 - Changes
 
 Light Novel now offers three finishes. Keep consecutive pairs on A4, cut and stack loose A5 pages, or fold A4 sheets into A5 booklets. Keep A4 remains the default.

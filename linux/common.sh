@@ -87,3 +87,8 @@ dex_lan_ips() {
     hostname -I 2>/dev/null
   fi
 }
+
+dex_systemd_managed() {
+  [[ -f "$HOME/.config/systemd/user/dex-labs.service" ]] &&
+    grep -Fxq "WorkingDirectory=${APP_ROOT//%/%%}" "$HOME/.config/systemd/user/dex-labs.service"
+}

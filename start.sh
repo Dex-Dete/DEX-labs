@@ -13,6 +13,10 @@ echo
 PORT="$(dex_get_port)"
 LPPORT="$(dex_get_landing_port)"
 
+if dex_systemd_managed; then
+  systemctl --user start dex-labs.service dex-landing.service || exit 1
+  dex_stop_pidfile tray || exit 1
+else
 "$APP_ROOT/stop.sh" || exit 1
 
 echo "Starting DEX Labs server in the background..."
@@ -47,6 +51,8 @@ if dex_pid_running "$LANDING_PID"; then
 else
   echo "[WARN] Landing Page did not stay running (this is optional - DEX Labs itself is unaffected)."
   echo "       Common cause: port $LPPORT needs root or a capability grant on Linux - see landing-page/logs.txt, or choose a higher DEX_LANDING_PORT."
+fi
+
 fi
 
 # Tray icon - only attempt it if there's an actual graphical session to

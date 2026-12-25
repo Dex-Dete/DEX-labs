@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.20.1 (for future sessions)
+
+Keep the Fedora socket independent of network startup. Only the worker waits for dex-repeater.service. Test delayed plugin startup, manual disable and restart recovery. Linux boot mode uses lingering user services and retains desktop tray support. Keep start, stop, update and uninstall aware of the owning installation.
+
 ## v1.20.0 (for future sessions)
 
 Keep Light Novel’s A4 default. Fold uses novel + booklet, while cutStack and booklet are mutually exclusive. Keep the renderer’s 120-page sections aligned with the preview’s 30-sheet groups per copy. Run python3 test/folds.py and the printer tests when changing layout or duplex order.

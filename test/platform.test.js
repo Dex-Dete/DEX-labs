@@ -165,3 +165,11 @@ test('Reborn applies device preferences to both modes and rejects invalid saved 
     assert.notEqual(dark['--highlight'], '#000000');
   }
 });
+
+test('Fedora socket has no network ordering dependency and the worker waits for dexap0', () => {
+  const setup = fs.readFileSync(path.join(root, 'linux/setup-repeater.sh'), 'utf8');
+  const unit = name => setup.split('cat > "$' + name + '" <<UNIT\n')[1].split('\nUNIT')[0];
+  assert.doesNotMatch(unit('socket'), /dex-repeater\.service|NetworkManager/);
+  assert.match(unit('worker'), /^After=dex-repeater\.service$/m);
+  assert.match(unit('worker'), /^BindsTo=dex-repeater\.service$/m);
+});
