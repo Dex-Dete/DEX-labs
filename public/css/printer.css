@@ -291,3 +291,29 @@
   font-weight: bold;
   color: var(--pl-green);
 }
+.pr .fold-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+.pr .fold-groups button {
+  text-align: left;
+  padding: 10px;
+  font-weight: 650;
+}
+.pr .fold-groups .chosen,
+.pr .current-sheet {
+  color: var(--pl-green);
+  background: var(--wash);
+  box-shadow: inset 3px 0 var(--pl-green);
+}
+.pr .ln-plan thead {
+  position: sticky;
+  top: 0;
+  background: var(--wash);
+}
+.pr #finish {
+  width: 100%;
+  margin: 5px 0 10px;
+}
