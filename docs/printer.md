@@ -22,11 +22,15 @@ The private printer directory under data/private holds the queue, presets, calib
 
 ## Layout and calibration
 
-The Gutenprint filter reports left and right margins of 10 points, top 9 and bottom 15. A 4 mm side and 6 mm end inset accommodates rounding and either feed orientation. The gray dashed overlay is a guide. Fit preserves aspect ratio. Fill and white-edge trimming require confirmation. ### Light Novel
+The Gutenprint filter reports left and right margins of 10 points, top 9 and bottom 15. A 4 mm side and 6 mm end inset accommodates rounding and either feed orientation. The gray dashed overlay is a guide. Fit preserves aspect ratio. Fill and white-edge trimming require confirmation.
+
+### Light Novel
 
 Upload the original, single-page PDF. Select Light Novel and keep the source range on All. The default puts consecutive pairs on landscape A4. For 40 pages, the preview has 20 A4 sides on 10 sheets. Print odd A4 sides first (1, 3, 5 through 19). Wait for them to finish, reload using your calibration and tap Print even A4 sides. The saved calibration determines stack order and rotation. An incomplete sheet is padded with blanks.
 
-For a center cut, enable Cut & stack before building the preview. This changes which two pages share each side. For 40 pages the first sheet has 1 and 21, backed by 22 and 2. Arrange the sheets front up with the first sheet on top, cut along the center guides and place the left stack over the right. For a folded booklet use Custom and enable Fold & staple instead.
+For a center cut, enable Cut & stack before building the preview. This changes which two pages share each side. For 40 pages the first sheet has 1 and 21, backed by 22 and 2. Arrange the sheets front up with the first sheet on top, cut along the center guides and place the left stack over the right. For multiple copies, cut and stack each copy separately.
+
+For a booklet, choose **Fold into A5** under **Finish your light novel**. Each fold contains up to 30 sheets (120 pages). For example, a 160-page book uses sheets 1–30 for pages 1–120 and sheets 31–40 for pages 121–160. Tap a fold in the preview to check its first sheet. After printing both passes, separate the groups by sheet number. Nest each group with its first sheet on the outside and fold along the center. Keep the sections in order. Custom booklets use the same section size.
 
 ### First-time duplex setup
 

@@ -108,3 +108,9 @@ test('virtual spooler preserves jobs, requires manual reload, and prevents repla
   assert.equal(q.state.jobs.at(-1).state, 'uncertain');
   assert.equal(sent.length, 3);
 });
+test('folded Light Novel locks short-edge duplex and forbids cutting', () => {
+  const o = options({ novel: true, booklet: true, cuts: true, rtl: true, collate: false });
+  assert.deepEqual([o.novel, o.booklet, o.n, o.landscape, o.duplex, o.collate, o.cuts, o.rtl, o.rotate],
+    [true, true, 2, true, 'Short', true, false, false, false]);
+  assert.throws(() => options({ booklet: true, cutStack: true }));
+});

@@ -7,7 +7,7 @@
       { quality: 'Maximum', color: 'Gray', dpi: 600, image: 'LineArt' },
     ],
     'Light Novel': [
-      '2 per side · Odd then even',
+      'Fold, cut or keep A4',
       {
         color: 'Gray',
         image: 'Text',
@@ -167,8 +167,14 @@
  <form id="prefs"><div class="fields">${['n', 'copies', 'color', 'quality'].map(field).join('')}</div>
  <small id="resolution"></small>
  <div id="booklet-help" class="ln-guide" hidden>
- <div id="novel-options">${field('cutStack')}<small id="novel-help"></small></div>
- <div id="fold-help">Fold and staple the nested sheets.</div>
+ <div id="novel-options">
+ <label>Finish your light novel<select id="finish">
+ <option value="whole">Keep A4 · consecutive pairs</option>
+ <option value="fold">Fold into A5 · up to 30 sheets</option>
+ <option value="cut">Cut &amp; stack · loose A5 leaves</option>
+ </select></label>
+ <div hidden>${field('cutStack')}</div><small id="novel-help"></small></div>
+ <div id="fold-help">Fold each section separately, up to 30 A4 sheets each.</div>
  <div id="setup-link"></div></div>
  <details><summary>Pages &amp; order</summary><label>Source numbers or ranges<input name="range" placeholder="All, or 1-4,8,6"></label>
  <select aria-label="Parity" name="parity"><option>All</option><option>Odd</option><option>Even</option></select>
@@ -227,13 +233,18 @@
       $('#fold-help').hidden = novel;
       if (!novel) control('cutStack').checked = false;
       control('booklet').disabled = novel;
-      control('novel').disabled = control('booklet').checked;
+      control('novel').disabled = !novel && control('booklet').checked;
+      $('#finish').value = control('booklet').checked ? 'fold' : control('cutStack').checked ? 'cut' : 'whole';
+      control('cuts').disabled = novel && (control('booklet').checked || control('cutStack').checked);
+      if (control('cuts').disabled) control('cuts').checked = control('cutStack').checked;
       control('rtl').disabled = control('rotate').disabled = novel;
       if (novel) {
         control('rtl').checked = control('rotate').checked = false;
-        $('#novel-help').textContent = control('cutStack').checked
+        $('#novel-help').textContent = control('booklet').checked
+          ? 'Four pages per sheet. Print both passes, then fold each section separately. No cutting needed.'
+          : control('cutStack').checked
           ? 'Cut on the center guide. Stack the left pile over the right. DEX pairs pages so each leaf reads in order.'
-          : 'Keep A4 whole. Side 1 holds pages 1 and 2. Side 2 holds 3 and 4. Turn on Cut & stack before cutting.';
+          : 'Keep A4 whole. Side 1 holds pages 1 and 2. Side 2 holds 3 and 4. Choose Cut & stack before cutting.';
       }
       $('#booklet-help').hidden = !on;
       for (const k of [
@@ -366,8 +377,26 @@
         if (p.options.rtl) nums.reverse();
         return nums.map((n) => n ?? 'Blank').join(' │ ');
       };
+      const perCopy = p.sheets / p.options.copies;
+      const sections = [];
+      if (p.options.booklet) {
+        for (let copy = 0; copy < p.options.copies; copy++) {
+          for (let start = 0; start < perCopy; start += 30) {
+            const first = copy * perCopy + start;
+            const last = Math.min(first + 30, (copy + 1) * perCopy);
+            const label = (p.options.copies > 1 ? 'Copy ' + (copy + 1) + ' · ' : '') +
+              'Fold ' + (start / 30 + 1);
+            sections.push(button('goto:' + first * 2,
+              label + '<br><small>Sheets ' + (first + 1) + '–' + last + '</small>',
+              index >= first * 2 && index < last * 2 ? 'chosen' : ''));
+          }
+        }
+      }
+      const folds = sections.length ? `<b>After both passes</b>
+        <p>Sort fronts face up in sheet order. Separate these groups. Nest each group with its first sheet outside, fold down the middle and keep the groups in order.</p>
+        <div class="fold-groups">${sections.join('')}</div>` : '';
       const row = (i) =>
-        `<tr><th>${i + 1}</th><td>${pair(i * 2)}</td><td>${pair(i * 2 + 1)}</td></tr>`;
+        `<tr class="${i === Math.floor(index / 2) ? 'current-sheet' : ''}"><th>${i + 1}</th><td>${pair(i * 2)}</td><td>${pair(i * 2 + 1)}</td></tr>`;
       const sides = Array.from({ length: p.sheets }, (_, i) => 2 * i + 1);
       const backs = sides.map((i) => i + 1);
       if (p.stack) backs.reverse();
@@ -378,7 +407,7 @@
       const plan = p.options.novel
         ? `<p>1 · Print odd A4 sides (${list(sides)})<br>2 · Reload, then confirm even sides (${list(backs)})</p>`
         : '';
-      return `<div class="ln-guide">${plan}<b>Sheet ${Math.floor(index / 2) + 1} · ${index % 2 ? 'Back' : 'Front'}</b><div class="ln-plan"><table><thead><tr><th>Sheet</th><th>Front</th><th>Back</th></tr></thead><tbody>${Array.from({ length: p.sheets }, (_, i) => row(i)).join('')}</tbody></table></div>
+      return `<div class="ln-guide">${plan}${folds}<b>Sheet ${Math.floor(index / 2) + 1} · ${index % 2 ? 'Back' : 'Front'}</b><div class="ln-plan"><table><thead><tr><th>Sheet</th><th>Front</th><th>Back</th></tr></thead><tbody>${Array.from({ length: p.sheets }, (_, i) => row(i)).join('')}</tbody></table></div>
       <small>${p.options.booklet ? 'Reading order after folding.' : p.options.cutStack ? 'Cut on the center line. Put the left pile on top.' : 'Keep the sheet whole. The numbers inside each side are source pages.'} ${p.verified ? 'All fronts first. After reloading, backs print in ' + (p.stack ? 'reverse' : 'the same') + ' sheet order.' : 'Calibration sets the order and rotation of the backs.'} ${p.sides.some((side) => side.includes(null)) ? 'Blank slots complete the last group of four.' : ''}</small></div>`;
     }
     function draw() {
@@ -431,6 +460,11 @@
  ${p.scale < 65 ? '<p>Small text may be hard to read. Zoom in to check.</p>' : ''}
  ${duplex && !p.verified && !p.calibration ? button('setup', 'Set up two-sided printing', 'pl-primary') : ''}
  <div class="pl-line"><a download href="${base}/document/${p.id}/pdf">Download A4 PDF</a>${before || (duplex && !p.verified && !p.calibration) ? '' : button('print', o.novel ? 'Print odd A4 sides' : duplex ? 'Print fronts' : 'Print now', 'pl-primary')}</div>`;
+      const row = $("#estimate .current-sheet");
+      if (row) {
+        const plan = row.closest(".ln-plan");
+        plan.scrollTop = row.getBoundingClientRect().top - plan.getBoundingClientRect().top - plan.clientHeight / 2;
+      }
     }
     function calibration() {
       const jobs = data.jobs.filter((j) => j.calibration);
@@ -585,6 +619,12 @@
     });
     form.onsubmit = (e) => e.preventDefault();
     form.oninput = (e) => {
+      if (e.target.id === 'finish') {
+        control('booklet').checked = e.target.value === 'fold';
+        control('cutStack').checked = e.target.value === 'cut';
+        control('cuts').checked = control('cutStack').checked;
+      }
+      if (e.target === control('novel')) control('booklet').checked = false;
       syncBooklet();
       invalidate();
       if (['range', 'reverse', 'parity'].includes(e.target.name)) dirty = true;

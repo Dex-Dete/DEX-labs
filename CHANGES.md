@@ -1,3 +1,9 @@
+# DEX Labs v1.20.0 - Changes
+
+Light Novel now offers three finishes. Keep consecutive pairs on A4, cut and stack loose A5 pages, or fold A4 sheets into A5 booklets. Keep A4 remains the default.
+
+Folded books use sections of up to 30 sheets (120 pages) per copy. The preview shows each section’s sheet range and lets you jump to its first sheet. Custom booklets follow the same grouping. Folded Light Novel jobs turn off cutting guides and retain the calibrated two-pass print order.
+
 # DEX Labs v1.19.3 - Changes
 
 Wi-Fi Repeater now uses hostapd on Fedora adapters that cannot run two Wi-Fi clients. The access point shares the active channel and NetworkManager provides DHCP and internet sharing through a temporary bridge. Saving settings or disabling the plugin releases the previous hotspot.
