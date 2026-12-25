@@ -97,8 +97,12 @@ def impose(pages, n, booklet, duplex, copies, collate, cut_stack=False):
             sides.extend([[pages[i],pages[middle+i]],[pages[middle+i+1],pages[i+1]]])
     elif booklet:
         sides = []
-        for i in range(0,len(pages)//2,2):
-            sides.extend([[pages[-1-i], pages[i]], [pages[i+1], pages[-2-i]]])
+        # Each nested section starts with its own outside sheet.
+        for offset in range(0, len(pages), 120):
+            section = pages[offset:offset+120]
+            for i in range(0, len(section)//2, 2):
+                sides.extend([[section[-1-i], section[i]],
+                              [section[i+1], section[-2-i]]])
     else:
         sides = [pages[i:i+n] for i in range(0,len(pages),n)]
     if duplex and len(sides)%2:
