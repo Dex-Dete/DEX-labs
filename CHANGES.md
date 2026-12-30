@@ -1,3 +1,9 @@
+# DEX Labs v1.22.0 - Changes
+
+Open Settings → Updates to check the installed version against GitHub and install a newer DEX Labs release. Automatic updates check every five minutes while the server runs. They start off on Linux and follow the existing tray preference on Windows.
+
+Downloads are verified against SHA256SUMS. Updates wait for active work to finish, back up data and restart the app. Linux prepares dependencies before stopping the servers. Windows installations use the running tray. Operating system upgrades stay separate.
+
 # DEX Labs v1.21.0 - Changes
 
 Mining monitor starts with DEX Labs and tracks supported miners locally. Select a service or process in Plugins, confirm a public Monero address for MoneroOcean or enter daily XMR for another pool. Review hash rate, paid and unpaid balances, and estimated daily, weekly and monthly earnings. Setup links to XMRig and exports a wallet-specific configuration for manual launch.

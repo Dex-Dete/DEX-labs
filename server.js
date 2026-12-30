@@ -177,7 +177,7 @@ app.get('/api/server-info', (req, res) => {
 
 
 // Defer automatic updates while uploads, timers or focus sessions are active.
-app.get('/api/busy', async (req, res) => {
+async function activity() {
   let timersActive = 0;
   let runningStopwatches = 0;
   try {
@@ -185,7 +185,7 @@ app.get('/api/busy', async (req, res) => {
     const watches = await require('./lib/stopwatch-store').listAll();
     runningStopwatches = watches.filter(w => w.running).length;
   } catch (e) {
-    return res.status(503).json({ busy: true, reasons: ['Clock state unavailable'] });
+    return { busy: true, reasons: ['Clock state unavailable'], unavailable: true };
   }
   let studying, recording, paper;
   try {
@@ -193,7 +193,7 @@ app.get('/api/busy', async (req, res) => {
       studyStore.getActive(), studyStore.getRecActive(), studyStore.getPaperActive(),
     ])).map(Boolean);
   } catch {
-    return res.status(503).json({ busy: true, reasons: ['Study state unavailable'] });
+    return { busy: true, reasons: ['Study state unavailable'], unavailable: true };
   }
   const reasons = [];
   if (printer?.busy()) reasons.push('a print job is pending');
@@ -205,7 +205,12 @@ app.get('/api/busy', async (req, res) => {
   if (paper) reasons.push('a paper timer is in progress');
   if (studying) reasons.push('a study session is in progress');
   if (recording) reasons.push('a Rec timer is in progress');
-  res.json({ busy: reasons.length > 0, activeUploads, timersActive, studying, recording, paper, reasons });
+  return { busy: reasons.length > 0, activeUploads, timersActive, studying, recording, paper, reasons };
+}
+const startUpdates = require('./lib/updates').register(app, activity);
+app.get('/api/busy', async (req,res) => {
+  const { unavailable, ...state } = await activity();
+  res.status(unavailable ? 503 : 200).json(state);
 });
 
 // Importing the app mounts routes without listening or launching maintenance jobs.
@@ -232,6 +237,7 @@ if (require.main === module) {
       }
     }
 
+    startUpdates();
     startMaintenance();
   });
   server.on('error', (err) => {

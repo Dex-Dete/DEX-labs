@@ -70,6 +70,18 @@ if find "$EXTRACT_TMP" -type l -print -quit | grep -q .; then
   echo "Links are unsupported in Linux update packages."
   exit 1
 fi
+echo "Preparing dependencies before stopping the server..."
+(cd "$EXTRACT_TMP" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+if [[ "${DEX_WAIT_IDLE:-}" == 1 ]]; then
+  echo waiting > .run/update-ready
+  for _ in {1..100}; do
+    [[ -f .run/update-ready ]] || exit 1
+    [[ $(<.run/update-ready) == go ]] && break
+    sleep 0.1
+  done
+  [[ $(<.run/update-ready) == go ]] || exit 1
+  rm -f .run/update-ready
+fi
 echo "Stopping the server if it's running..."
 "$APP_ROOT/stop.sh" >/dev/null 2>&1
 
@@ -87,6 +99,8 @@ if [ -d "$APP_ROOT/landing-page/data" ]; then
 fi
 echo "[OK] Backed up data/uploads to: $BACKUP_DIR"
 
+# Parse the entire overlay and restart before it replaces this script.
+{
 echo "Applying update..."
 # Copy only application files, including dotfiles. Do not replace live data.
 copy_code() {
@@ -110,8 +124,8 @@ copy_code "$EXTRACT_TMP"
 chmod +x "$APP_ROOT"/*.sh "$APP_ROOT/linux"/*.sh "$APP_ROOT/tray.py" 2>/dev/null
 
 echo
-echo "Installing any new dependencies..."
-npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+if [[ -d node_modules ]]; then mv node_modules "$BACKUP_DIR/node_modules"; fi
+mv "$EXTRACT_TMP/node_modules" node_modules
 
 echo
 echo "Restarting DEX Labs..."
@@ -122,3 +136,4 @@ echo "============================================"
 echo "  Update complete - now running v$NEWVER"
 echo "  Backup kept at: $BACKUP_DIR"
 echo "============================================"
+}

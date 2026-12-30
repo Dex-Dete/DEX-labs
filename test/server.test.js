@@ -791,6 +791,33 @@ test('trusted plugins start only on enable, restart with settings, autostart and
   assert.equal(runs(), '!stopnew!stopnew!stop');
 });
 
+test('updates require login, persist a boolean preference and reject arbitrary installs', async () => {
+  const route = '/api/settings/updates';
+  assert.equal((await fetch(main + route)).status,401);
+  const initial = await request(route);
+  assert.equal(initial.version,require('../package.json').version);
+  await request(route,'PUT',{autoUpdate:'false'},400);
+  await request(route,'POST',{action:'install',target:'9.9.9'},400);
+  await request(route,'PUT',{autoUpdate:!initial.autoUpdate});
+  assert.equal((await request(route)).autoUpdate,!initial.autoUpdate);
+  await request(route,'PUT',{autoUpdate:initial.autoUpdate});
+});
+
+test('updates compare numeric versions and reject unverified ZIPs', async () => {
+  const {newer,archive} = require(path.join(app,'lib/updates'));
+  assert.equal(newer('2.10.0','2.9.9'),true);
+  assert.equal(newer('2.9.9','2.10.0'),false);
+  assert.equal(newer('2.9.9','2.9.9'),false);
+  assert.throws(() => newer('2.10.0-beta','2.9.9'));
+  const hash = require('node:crypto').createHash('sha256').update('package').digest('hex');
+  const name = 'DEX-Labs-v2_10_0.zip';
+  const release = {assets:[{name,digest:'sha256:'+hash}]};
+  const get = content => async url => new Response(url.endsWith('SHA256SUMS') ? hash+'  '+name+'\n' : content);
+  assert.equal((await archive(release,'2.10.0',get('package'))).hash,hash);
+  await assert.rejects(archive(release,'2.10.0',get('tampered')),/verification/);
+  await assert.rejects(archive({assets:[],body:'https://example.org/file'},'2.10.0'),/No update/);
+});
+
 test('password rotation and logout revoke remembered sessions on both servers', async () => {
   const password = require('node:crypto').randomUUID().slice(0, 6);
   const post = (action, body, session = cookie) => fetch(main + '/auth/' + action, {

@@ -2,13 +2,13 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-  async function request(endpoint, body) {
+  async function request(endpoint, body, method = 'PUT') {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
       const response = await fetch('/api/settings' + endpoint, {
         cache: 'no-store', signal: controller.signal,
-        ...(body && { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+        ...(body && { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error || 'Server returned HTTP ' + response.status + '.');
@@ -32,6 +32,7 @@
 
   const hours = Array.from({ length: 24 }, (_, h) => [h, String(h).padStart(2, '0') + ':00']);
   const sections = {
+    updates: { title: 'Updates', icon: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5' },
     backups: { title: 'Backups', icon: 'M4 16a5 5 0 0 1 2-9 7 7 0 0 1 13 3 4 4 0 0 1 0 8h-3M12 21V10m-4 4 4-4 4 4' },
     security: { title: 'Security', icon: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3' },
     theme: {
@@ -134,6 +135,56 @@
     },
   };
 
+  function updates(area, initial) {
+    area.innerHTML = `<p>Installed <strong>v${escape(initial.version)}</strong><span id="release-version"></span></p>
+      ${toggle('automatic','Automatic updates',initial.autoUpdate)}
+      <p>When enabled, DEX Labs checks every five minutes and installs new releases while idle. Installation backs up data and restarts the server.</p>
+      <div class="pref-actions"><button class="btn" id="check-release">Check for updates</button>
+      <button class="btn" id="install-release" hidden>Update now</button></div>
+      <p role="status" aria-live="polite"></p>`;
+    const check = area.querySelector('#check-release');
+    const install = area.querySelector('#install-release');
+    const auto = area.querySelector('#automatic');
+    const status = area.querySelector('[role=status]');
+    let timer, target, retries = 0;
+    function show(data) {
+      if (!area.isConnected) return;
+      if (data.version !== initial.version) return location.reload();
+      target = data.latest;
+      area.querySelector('#release-version').textContent = target ? ' · Latest v' + target : '';
+      status.textContent = data.message;
+      auto.checked = data.autoUpdate;
+      check.disabled = auto.disabled = data.working;
+      install.hidden = data.working || !data.available;
+      if (data.working) timer = setTimeout(() => refresh(), 2000);
+    }
+    async function refresh(body, method) {
+      if (!area.isConnected) return;
+      clearTimeout(timer);
+      auto.disabled = check.disabled = install.disabled = true;
+      status.textContent = body ? 'Contacting server…' : status.textContent;
+      try {
+        show(await request('/updates', body, method));
+        retries = 0;
+      } catch (error) {
+        if (!body && ++retries < 60) {
+          status.textContent = 'Waiting for DEX Labs to restart…';
+          timer = setTimeout(() => refresh(), 2000);
+          return;
+        }
+        if (body?.autoUpdate !== undefined) auto.checked = !body.autoUpdate;
+        status.textContent = error.message;
+        auto.disabled = check.disabled = false;
+      } finally { install.disabled = false; }
+    }
+    auto.onchange = () => refresh({autoUpdate:auto.checked});
+    check.onclick = () => refresh({action:'check'},'POST');
+    install.onclick = () => {
+      if (confirm('Install DEX Labs v' + target + ' and restart the server?')) refresh({action:'install',target},'POST');
+    };
+    show(initial);
+  }
+
   async function load(key, panel) {
     const section = sections[key];
     let area = panel.querySelector('.pref-content');
@@ -146,6 +197,7 @@
     }
     area.textContent = 'Loading…';
     try {
+      if (key === 'updates') return updates(area, await request('/updates'));
       const data = await request(section.endpoint);
       if (!area.isConnected) return;
       area.innerHTML = `<form>
