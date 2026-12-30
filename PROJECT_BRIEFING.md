@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.22.0 (for future sessions)
+
+Keep Settings → Updates authenticated and use the shared activity checks. Publish the root-layout ZIP and SHA256SUMS together. Test both GitHub assets and pinned downloads links. The server schedules updates, the Windows tray applies verified packages and managed Linux installs need an independent systemd user unit. Exercise replacement of update.sh itself during upgrade tests.
+
 ## v1.21.0 (for future sessions)
 
 Mining monitor runs in process with the plugin lifecycle. Keep local discovery read-only, require explicit pool settings before sending an address, and keep account data under data/private. Preserve unavailable samples and distinguish pool-wide rates from local speeds. The Standby widget registry shares one editor across Plugins and Settings. Keep navigation visibility independent of card order.

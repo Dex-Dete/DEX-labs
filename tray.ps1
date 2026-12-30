@@ -70,10 +70,6 @@ try {
 # manual update path).
 $RepoOwner = "Dex-Dete"
 $RepoName = "DEX-labs"
-# How often the background auto-update check runs while idle. 5 minutes -
-# frequent enough to pick up a new release quickly, infrequent enough to
-# never be a meaningful load on GitHub's API or this PC.
-$UpdateCheckIntervalMs = 5 * 60 * 1000
 
 $AppRoot = $PSScriptRoot
 Set-Location $AppRoot
@@ -148,23 +144,6 @@ function Set-DexConfigPort([int]$NewPort) {
   $obj.port = $NewPort
   ($obj | ConvertTo-Json) | Set-Content -Path $configPath -Encoding UTF8
 }
-function Set-DexConfigAutoUpdate([bool]$Enabled) {
-  $dataDir = Join-Path $AppRoot "data"
-  if (-not (Test-Path $dataDir)) { New-Item -ItemType Directory -Path $dataDir -Force | Out-Null }
-  $configPath = Join-Path $dataDir "config.json"
-  $current = @{}
-  try {
-    if (Test-Path $configPath) { $current = Get-Content $configPath -Raw | ConvertFrom-Json }
-  } catch {}
-  $obj = @{}
-  if ($current.PSObject -and $current.PSObject.Properties) {
-    foreach ($p in $current.PSObject.Properties) { $obj[$p.Name] = $p.Value }
-  }
-  $obj.autoUpdate = $Enabled
-  ($obj | ConvertTo-Json) | Set-Content -Path $configPath -Encoding UTF8
-}
-# v1.1.4: same merge-in pattern as the toggle above, for the Landing
-# Page's own on/off switch (tray menu checkbox - see $menuLandingToggle).
 function Set-DexConfigLandingPage([bool]$Enabled) {
   $dataDir = Join-Path $AppRoot "data"
   if (-not (Test-Path $dataDir)) { New-Item -ItemType Directory -Path $dataDir -Force | Out-Null }
@@ -243,6 +222,7 @@ function Start-DexServer {
   $psi.RedirectStandardError = $true
   $psi.UseShellExecute = $false
   $psi.CreateNoWindow = $true
+  $psi.EnvironmentVariables["DEX_TRAY"] = "1"
   $psi.EnvironmentVariables["PORT"] = "$($cfg.port)"
 
   $proc = New-Object System.Diagnostics.Process
@@ -731,64 +711,37 @@ $script:UpdateInProgress = $false
 # stuck/finished and resuming normal crash-restart behavior. See
 # Invoke-DexWatchdogCheck.
 $script:UpdateStartedAt = $null
-$script:LastBackgroundNotifiedVersion = $null
 
-# Runs on the 5-minute timer. Stays completely silent when there's
-# nothing to report (up to date, or a transient network hiccup) - only
-# speaks up (balloon tip) when it's actually about to install something,
-# or once per newly-seen version if it's waiting on busy timers/uploads.
-function Invoke-BackgroundUpdateCheck {
-  if (-not $script:AutoUpdateEnabled) { return }
-  if ($script:UpdateInProgress) { return } # a manual check/install is already running - don't overlap
-
-  $info = Get-DexLatestReleaseInfo
-  if (-not $info.ok) {
-    if ($info.reason -eq "network") { Write-DexLog "Background update check: could not reach GitHub ($($info.detail))" }
-    return
-  }
-
-  $currentVer = Get-CurrentVersion
-  if (-not (Test-VersionNewer -NewVersion $info.newVer -CurrentVer $currentVer)) {
-    return # up to date - nothing to do or say
-  }
-
-  $idleCheck = Test-DexSystemIdle
-  if (-not $idleCheck.idle) {
-    if ($script:LastBackgroundNotifiedVersion -ne $info.newVer) {
-      Write-DexLog "Background update check: v$($info.newVer) is available but DEX Labs is busy ($($idleCheck.reason)) - will retry in $([int]($UpdateCheckIntervalMs / 60000)) min."
-      $script:LastBackgroundNotifiedVersion = $info.newVer
-    }
-    return
-  }
-
-  $script:UpdateInProgress = $true
-  $script:UpdateStartedAt = Get-Date
+# Node owns the update schedule, preference and verified download.
+function Sync-DexUpdates([string]$Method = "GET") {
+  if ($script:UpdateInProgress) { return }
   try {
-    $currentVer = Get-CurrentVersion
-    if ($notifyIcon) {
-      $notifyIcon.BalloonTipTitle = "DEX Labs update available"
-      $notifyIcon.BalloonTipText = "DEX Labs has released v$($info.newVer) - you have v$currentVer, so it's time to update. Installing now..."
-      $notifyIcon.ShowBalloonTip(8000)
+    $params = @{
+      Uri = "http://localhost:$($script:CurrentPort)/api/settings/updates"
+      Headers = @{ "X-Dex-Tray" = (Get-Content -Raw (Join-Path $AppRoot "data\private\tray.json") | ConvertFrom-Json) }
+      Method = $Method
+      TimeoutSec = 3
     }
-    Write-DexLog "Background auto-update: v$($info.newVer) available (you have v$currentVer), system idle - installing."
-
-    $downloadPath = Join-Path $env:TEMP "dexlabs-update-$($info.newVer).zip"
+    if ($Method -eq "PUT") {
+      $params.ContentType = "application/json"
+      $params.Body = (@{ autoUpdate = $menuUpdateToggle.Checked } | ConvertTo-Json)
+    }
+    $state = Invoke-RestMethod @params
+    $menuUpdateToggle.Checked = $state.autoUpdate
+    if (-not $state.pending) { return }
+    $zip = Join-Path $AppRoot ".run\release.zip"
+    if ((Get-FileHash -Algorithm SHA256 -Path $zip).Hash -ne $state.pending.hash) { return }
+    if (-not (Test-DexSystemIdle).idle) { return }
+    $script:UpdateInProgress = $true
+    $script:UpdateStartedAt = Get-Date
     try {
-      Invoke-WebRequest -Uri $info.asset.browser_download_url -OutFile $downloadPath -Headers @{ "User-Agent" = "DEX-Labs-Updater" } -TimeoutSec 300
-    } catch {
-      Write-DexLog "[ERROR] Background auto-update download failed: $_"
-      return
+      Install-DexUpdateFromDownloadedZip -ZipPath $zip -NewVer $state.pending.version -RelaunchTray
+    } finally { $script:UpdateInProgress = $false }
+  } catch {
+    if ($Method -eq "PUT") {
+      $menuUpdateToggle.Checked = -not $menuUpdateToggle.Checked
+      Write-DexLog "Could not save automatic update preference."
     }
-
-    # On success this relaunches the tray and does not return.
-    $ok = Install-DexUpdateFromDownloadedZip -ZipPath $downloadPath -NewVer $info.newVer -RelaunchTray
-    if (-not $ok -and $notifyIcon) {
-      $notifyIcon.BalloonTipTitle = "DEX Labs update problem"
-      $notifyIcon.BalloonTipText = "The auto-update to v$($info.newVer) ran into a problem - check Console/logs.txt. Your data was backed up first."
-      $notifyIcon.ShowBalloonTip(10000)
-    }
-  } finally {
-    $script:UpdateInProgress = $false
   }
 }
 
@@ -982,11 +935,7 @@ $menuUpdateAuto.Add_Click({
   }
 })
 
-$menuUpdateToggle.Add_Click({
-  $script:AutoUpdateEnabled = $menuUpdateToggle.Checked
-  Set-DexConfigAutoUpdate -Enabled $script:AutoUpdateEnabled
-  Write-DexLog "Background auto-update turned $(if ($script:AutoUpdateEnabled) { 'ON' } else { 'OFF' })"
-})
+$menuUpdateToggle.Add_Click({ Sync-DexUpdates "PUT" })
 
 # v1.1.4: unlike most other settings here, this one takes effect
 # immediately (start/stop the actual process right now) rather than
@@ -1168,16 +1117,6 @@ $menuExit.Add_Click({
   [System.Windows.Forms.Application]::Exit()
 })
 
-# ---------- background auto-update timer ----------
-# Ticks every 5 minutes; Invoke-BackgroundUpdateCheck (defined above,
-# alongside the rest of the auto-update logic) no-ops instantly if the
-# toggle is off, already up to date, or an update/check is already
-# mid-flight, so this is cheap to leave running.
-$updateTimer = New-Object System.Windows.Forms.Timer
-$updateTimer.Interval = $UpdateCheckIntervalMs
-$updateTimer.Add_Tick({ Invoke-BackgroundUpdateCheck })
-$updateTimer.Start()
-
 # v1.0.5: the crash-restart watchdog ("system service that checks if DEX
 # Labs is running"). Ticks every 5 seconds - frequent enough that a crash
 # gets noticed and fixed quickly, cheap enough to leave running
@@ -1185,7 +1124,7 @@ $updateTimer.Start()
 # progress guard/15s grace period logic.
 $watchdogTimer = New-Object System.Windows.Forms.Timer
 $watchdogTimer.Interval = 5000
-$watchdogTimer.Add_Tick({ Invoke-DexWatchdogCheck; Invoke-DexLandingPageWatchdogCheck })
+$watchdogTimer.Add_Tick({ Invoke-DexWatchdogCheck; Invoke-DexLandingPageWatchdogCheck; Sync-DexUpdates })
 $watchdogTimer.Start()
 
 Register-EngineEvent PowerShell.Exiting -Action {

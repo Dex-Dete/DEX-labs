@@ -135,3 +135,4 @@
 .widget-row { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
 .widget-row label { flex: 1; }
 .widget-row .btn { min-width: 36px; padding: 6px; }
+#pref-updates .pref-content { display: grid; gap: 16px; }
