@@ -272,7 +272,8 @@
       });
     }
     buttons.forEach(button => { button.onclick = () => show(button.dataset.section); });
-    show(firstRun ? 'air' : 'theme');
+    const section = location.hash.split('/')[2];
+    show(firstRun ? 'air' : Object.hasOwn(sections, section) ? section : 'theme');
   }
-  window.Settings = { render, standby: panel => load('standby', panel) };
+  window.Settings = { render };
 })();

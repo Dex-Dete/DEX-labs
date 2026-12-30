@@ -418,7 +418,7 @@
     events: ['Upcoming events', loadEvents, 60000],
     todos: ['Today’s tasks', loadTodos, 30000],
     fact: ['Daily fact', loadFact, 300000],
-    mining: ['Mining monitor', () => window.Mining.tile(document.getElementById('sbm-mining')), 30000],
+    mining: ['Crypto · Mining chart', () => window.Mining.tile(document.getElementById('sbm-mining')), 30000],
   };
 
   async function render() {

@@ -1,3 +1,13 @@
+# DEX Labs v1.23.0 - Changes
+
+## Crypto dashboard and Standby charts
+
+- Turn on **Crypto** in **Settings → Navigation** to open a separate dashboard. It starts hidden and works independently of Standby.
+- See miner uptime, hash rate, available balances and estimated earnings. The bottom of the dashboard shows the detected public Monero address only while the miner is running. A saved pool account can differ from that address.
+- Removed installation prompts and hid pool and address fields when detection is incomplete. Local monitoring checks once a minute. Pool requests still require explicit configuration.
+- The monitor keeps up to 31 days of private history, preserves gaps across downtime and reports storage failures. The chart history uses a digest in place of the public address.
+- Choose **Crypto · Mining chart** in **Settings → Standby** for the 24-hour hash-rate chart without wallet details. Standby customization now lives in Settings.
+
 # DEX Labs v1.22.0 - Changes
 
 Open Settings → Updates to check the installed version against GitHub and install a newer DEX Labs release. Automatic updates check every five minutes while the server runs. They start off on Linux and follow the existing tray preference on Windows.

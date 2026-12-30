@@ -8,7 +8,7 @@ The built-in monitor starts with DEX Labs. For Linux boot startup see [Linux set
 
 Open **Plugins → Mining monitor → Settings**. Automatic selection prefers a service associated with a running miner. Select a specific result or use **Custom** with a name such as `system:xmrig.service`, `user:my-miner.service` or `process:xmrig.exe`. Linux checks systemd and process names. Windows checks process names. Process names alone cannot prove a program is mining.
 
-Linux service uptime comes from systemd. Local speed and wallet detection depend on readable XMRig messages in the current invocation's journal. Missing fields stay blank. A miner may never log an address. Never enter a seed or private key.
+Turn on **Crypto** under **Settings → Navigation** for the separate dashboard. The monitor checks for running miners once a minute. Linux service uptime comes from systemd and local speed comes from recent XMRig journal messages. The wallet footer uses a validated public address from the running service’s journal or a recognized miner’s command line. Pool and address fields stay hidden without active wallet detection. A previously configured pool can still be disconnected using **Switch back to local monitoring**. A miner may never log an address. Never enter a seed or private key.
 
 * **Local only** keeps discovery on the host. No pool or price provider is contacted.
 * **MoneroOcean** sends the saved public wallet to the pool every five minutes. Check the wallet against your own records before saving. Balances and fallback hash rate cover the entire pool account, including other machines. USD uses CoinGecko unless you supply a fixed price.
@@ -16,11 +16,11 @@ Linux service uptime comes from systemd. Local speed and wallet detection depend
 
 After an hour of successful pool samples, the monitor extrapolates changes in paid plus unpaid XMR over up to 24 hours. It multiplies by 7 or 30 for longer periods. The USD chart shows the last available estimate per UTC day. Pool fees, delayed credits and price movements can change results. Electricity costs are excluded. Changing the source, wallet or pool starts a new history. Keep the private directory secure. Signed-in DEX Labs users can see the public wallet and earnings.
 
-If no miner is found, **Set up XMRig** links to the official download and identifies the host CPU and architecture. Use only on hardware you own or administer. Verify the release, save your MoneroOcean wallet, download the generated CPU configuration and review it before starting XMRig yourself. Preserve any existing configuration. Monitor power use and temperatures. No miner binaries are included.
+The server stores up to 31 days of chart samples in `data/private/mining-history.json`. It writes about every five minutes and records gaps when rate data becomes unavailable. The history uses a digest to match the saved settings. Signed-in clients can read the chart series from `/api/plugins/mining/status`.
 
 ## Standby Mode
 
-Open **Plugins → Standby Mode → Customize** or **Settings → Standby**. Switch cards on or off and use the arrows to order them. Clock and live sessions stay above the card grid. Save changes and reopen Standby. The compact Mining monitor card is optional and omits wallet details. The tool visibility controls remain separate.
+Open **Settings → Standby**. Switch cards on or off and use the arrows to order them. Clock and live sessions stay above the card grid. Save changes and reopen Standby. **Crypto · Mining chart** shows 24 hours of available hash rates and omits wallet details. The tool visibility controls remain separate.
 
 ## Wi-Fi Repeater (L)
 
