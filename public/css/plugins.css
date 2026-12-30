@@ -49,3 +49,7 @@
   .mine-metrics div { padding: 10px; font-size: .88rem; }
   .mine-metrics strong { font-size: 1rem; }
 }
+.mine-wallet .plug-row { justify-content: space-between; }
+.mine-wallet code { font: .78rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+.mine-wallet .btn { min-height: 36px; padding: 6px 12px; font-size: .82rem; }
+.mine-metrics + h3 { margin-top: 22px; }

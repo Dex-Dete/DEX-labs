@@ -1,3 +1,11 @@
+# DEX Labs v1.24.0 - Changes
+
+## MoneroOcean projections and wallet copying
+
+- Crypto now shows daily, weekly, monthly and yearly projections in USD and XMR. MoneroOcean monitoring uses network difficulty, reward, hash rate and the pool’s price feed while account credits accumulate. Positive observed earnings take priority after an hour. Estimates exclude electricity costs.
+- The mining monitor recognizes the active Linux XMRig service’s explicit `/etc/xmrig/config.json` and checks the public wallet against the active pool. Ambiguous addresses stay hidden.
+- Use **Copy address** beside the small wallet footer. When clipboard access is unavailable, the address is selected for manual copying. Standby still omits the address.
+
 # DEX Labs v1.23.0 - Changes
 
 ## Crypto dashboard and Standby charts

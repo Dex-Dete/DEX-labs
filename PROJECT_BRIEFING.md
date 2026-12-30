@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.24.0 (for future sessions)
+
+Keep XMRig config discovery restricted to the active process’s explicit fixed path. Never expose credentials, arbitrary files or the wallet in Standby. Keep MoneroOcean opt-in, distinguish network estimates from measured account credits, and test copying the full address on mobile.
+
 ## v1.23.0 (for future sessions)
 
 Crypto is opt-in through Settings → Navigation. Keep the monitor independent of navigation and use Settings → Standby as the sole widget editor. Share the private sampler across views. Show only an active miner’s detected address in the footer, keep wallet data out of compact responses and require explicit pool consent. Preserve the legacy history migration and test downtime gaps.

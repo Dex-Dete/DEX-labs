@@ -677,6 +677,13 @@ test('mining monitor validates addresses, parses journal samples and handles pay
   assert.equal(mining.commandWallet('xmrig.exe --user="'+wallet+'"'),wallet);
   assert.equal(mining.commandWallet('xmrig --pass '+wallet),undefined);
   assert.equal(mining.commandWallet('xmrig -u invalid'),undefined);
+  const configPools = [{url:'stratum+ssl://gulf.moneroocean.stream:20128',user:wallet+'.rig'},
+    {url:'other.example',user:'unknown'}];
+  assert.equal(mining.configWallet({pools:configPools},'gulf.moneroocean.stream'),wallet);
+  assert.equal(mining.configWallet({pools:configPools}),undefined);
+  assert.equal(mining.configWallet({pools:[{user:wallet,enabled:false}]}),undefined);
+  assert.equal(mining.networkDaily(245,{18081:{value:600000000000,difficulty:0}}),null);
+  assert.equal(mining.networkDaily(245,{}),null);
   assert.equal(mining.validWallet(wallet.slice(0,-2)+'ZZ'),false);
   const log = '1000.5 use pool gulf.moneroocean.stream:20128 user '+wallet+'\n1010 miner speed 10s/60s/15m 2.5 2.3 n/a kH/s';
   assert.deepEqual(mining.parseJournal(log,1020000), { detected:wallet, host:'gulf.moneroocean.stream', rate:2500 });
@@ -693,7 +700,9 @@ test('mining monitor validates addresses, parses journal samples and handles pay
     async () => ({source:'system:xmrig.service',active:true,uptime:3600,detected:wallet}),
     async url => {
       calls.push(url);
-      return url.includes('coingecko') ? {monero:{usd:215}} : {amtDue:1000000000,amtPaid:0,hash:245};
+      if (url.endsWith('/network/stats')) return {18081:{value:600000000000,difficulty:864000000000}};
+      if (url.endsWith('/pool/stats')) return {pool_statistics:{price:{usd:215}}};
+      return {amtDue:1000000000,amtPaid:0,hash:245};
     });
   await new Promise(resolve => setImmediate(resolve));
   monitor.stop();
@@ -701,7 +710,11 @@ test('mining monitor validates addresses, parses journal samples and handles pay
   assert.equal(monitor.read().due,0.001);
   assert.equal(monitor.read().rate,245);
   assert.equal(monitor.read(true).detected,undefined);
-  assert.equal(calls.length,2);
+  assert.equal(calls.length,3);
+  assert.equal(monitor.read().basis,'network');
+  assert.ok(Math.abs(monitor.read().daily-0.0000147)<1e-12);
+  assert.ok(Math.abs(monitor.read(true).usd-0.0031605)<1e-10);
+  assert.equal(monitor.read().days[0][1],monitor.read().usd);
   assert.deepEqual(monitor.read(true).rates,monitor.read().rates);
   assert.equal(monitor.read(true).rates[0][1],245);
   const saved = fs.readFileSync(path.join(app,'data/private/mining-history.json'),'utf8');

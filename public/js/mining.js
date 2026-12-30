@@ -2,7 +2,9 @@
   const { esc } = window.DexPlanner;
   const number = (n, digits = 2) => Number.isFinite(n)
     ? n.toLocaleString('en-US', { maximumFractionDigits: digits }) : '—';
-  const usd = n => Number.isFinite(n) ? '$' + number(n, n < 0.01 ? 6 : 2) : '—';
+  const usd = n => Number.isFinite(n) ? n.toLocaleString('en-US', {
+    style: 'currency', currency: 'USD', maximumFractionDigits: n < 0.01 ? 6 : n < 1 ? 4 : 2,
+  }) : '—';
   const xmr = n => Number.isFinite(n) ? number(n,12)+' XMR' : '—';
   function uptime(d) {
     if (!d.active) return d.source ? 'Inactive or unavailable' : 'No miner selected';
@@ -39,7 +41,9 @@
       ${speed ? `<strong>${speed}</strong>${d.poolOnly ? '<small>Pool rate</small>' : ''}` : ''}
       ${rateChart}${mismatch}${d.usd != null ? `<div>${usd(d.usd)} / day</div>` : ''}
       ${d.daily != null ? `<small>${xmr(d.daily)} / day</small>` : ''}`;
-    const earnings = d.daily != null || d.total != null;
+    const earnings = d.daily != null || d.total != null || d.basis === 'pending';
+    const basis = { network:'MoneroOcean · Hash rate and network difficulty',
+      credits:'MoneroOcean · Recent account credits', manual:'Manual daily estimate' }[d.basis];
     const moneyChart = d.days.some(([,n]) => Number.isFinite(n))
       ? chart('Estimated USD / day · 30 days',d.days,usd) : '';
     return `<div class="mine-head"><span class="plug-state ${d.active ? 'live' : ''}">${status}</span>
@@ -50,13 +54,15 @@
         ${speed ? `<div>${rateLabel}<strong>${speed}</strong></div>` : d.active ? '<div>Hash rate<strong>Waiting for data</strong></div>' : ''}
         ${d.total != null ? `<div>Unpaid<strong>${xmr(d.due)}</strong></div><div>Paid<strong>${xmr(d.paid)}</strong></div><div>Total<strong>${xmr(d.total)}</strong></div>` : ''}
       </div>
-      ${rateChart || moneyChart ? `<div class="mine-charts">${rateChart}${moneyChart}</div>` : ''}
-      ${earnings ? `<h3>Estimated gross earnings</h3>
-      ${d.daily == null ? '<p>Waiting for an hour of pool samples</p>' : [['Day',1],['Week',7],['Month',30]].map(([label,factor]) =>
+      ${earnings ? `<h3>Projected earnings</h3>
+      ${d.daily == null ? '<p>Waiting for a hash rate or pool credits</p>' : [['Day',1],['Week',7],['Month',30],['Year',365]].map(([label,factor]) =>
         `<div class="mine-line"><span>${label}</span><b>${d.usd == null ? '—' : usd(d.usd*factor)}</b>
         <span>${xmr(d.daily*factor)}</span></div>`).join('')}
-      <small>30-day month · ${d.price ? usd(d.price)+' / XMR' : 'USD price unavailable'} · Before electricity</small>` : ''}
-      ${wallet ? `<footer class="mine-wallet"><h3>Mining wallet</h3><code>${esc(wallet)}</code></footer>` : ''}`;
+      <small>${basis ? basis+' · ' : ''}30-day month · ${d.price ? usd(d.price)+' / XMR' : 'USD price unavailable'} · Before electricity</small>` : ''}
+      ${rateChart || moneyChart ? `<div class="mine-charts">${rateChart}${moneyChart}</div>` : ''}
+      ${wallet ? `<footer class="mine-wallet"><div class="plug-row"><small>Mining wallet</small>
+        <button class="btn secondary" type="button" data-copy-wallet aria-live="polite">Copy address</button></div>
+        <code>${esc(wallet)}</code></footer>` : ''}`;
   }
   function form({values:v}) {
     return `<p><a href="#/settings/menu">Show Crypto in Navigation</a> · <a href="#/settings/standby">Standby settings</a></p>
@@ -82,6 +88,22 @@
   // on unchanged polls so users can select text or inspect a data point.
   function watch(root, read, update) {
     const box = root.querySelector('[data-report]');
+    box.onclick = async event => {
+      const button = event.target.closest('[data-copy-wallet]');
+      if (!button) return;
+      const address = button.closest('footer').querySelector('code');
+      try {
+        await navigator.clipboard.writeText(address.textContent);
+        button.textContent = 'Copied';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(address);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+        button.textContent = 'Selected · copy manually';
+      }
+      setTimeout(() => { button.textContent = 'Copy address'; }, 3000);
+    };
     let previous;
     async function refresh() {
       if (!root.isConnected) return;
@@ -118,7 +140,7 @@
       f.price.parentNode.hidden = !mode || f.pool.parentNode.hidden;
       f.wallet.parentNode.hidden = mode !== 'ocean' || !detected;
       root.querySelector('[data-help]').textContent = mode === 'ocean' && detected
-        ? 'Saving sends the public address to MoneroOcean. Check it first. Estimates begin after one hour.'
+        ? 'Saving sends the public address to MoneroOcean. Check it first. Network estimates appear first, followed by observed credits.'
         : mode === 'manual' && !f.pool.parentNode.hidden ? 'Enter the average daily credit from your pool.' : '';
     }
     select.onchange = () => {
