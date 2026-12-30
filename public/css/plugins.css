@@ -33,3 +33,19 @@
 .mine-line span:last-child { min-width: 11em; text-align: right; color: var(--ink-soft); }
 #sbm-mining:not(:empty) { display: grid; align-content: center; gap: 10px; aspect-ratio: 1; max-width: 285px; width: 100%; justify-self: center; overflow-wrap: anywhere; }
 .plugins [hidden] { display: none; }
+.crypto { max-width: 1080px; }
+.crypto .plug-row { justify-content: space-between; }
+.mine-head .plug-state { margin-left: 0; }
+.mine-metrics:not(:empty) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,185px),1fr)); gap: 12px; margin-top: 20px; }
+.mine-metrics div, .mine-wallet { padding: 16px; background: var(--paper); border-radius: 12px; color: var(--ink-soft); }
+.mine-metrics strong { display: block; margin-top: 6px; color: var(--ink); font: 600 1.15rem system-ui; font-variant-numeric: tabular-nums; }
+.mine-wallet { margin-top: 20px; }
+.mine-wallet code { display: block; margin-top: 8px; color: var(--ink); line-height: 1.6; user-select: all; }
+.mine-charts section, #sbm-mining section { min-width: 0; }
+#sbm-mining h3 { font-size: .85rem; margin: 0; }
+#sbm-mining svg { display: block; width: 100%; fill: var(--gold-text); margin-block: 6px; }
+@media (max-width: 540px) {
+  .mine-metrics:not(:empty) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .mine-metrics div { padding: 10px; font-size: .88rem; }
+  .mine-metrics strong { font-size: 1rem; }
+}

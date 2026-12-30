@@ -66,19 +66,13 @@
     try { all = await request(); }
     catch (error) { root.textContent = error.message; return; }
     if (!root.isConnected) return;
-    if (id === 'standby') {
-      root.innerHTML = '<a href="#/plugins">← All plugins</a><article id="settings-panel" style="display:block"><h2>Standby Mode</h2><div class="pref-content"></div></article>';
-      return window.Settings.standby(root);
-    }
+    if (id === 'standby') { location.replace('#/settings/standby'); return; }
     const plugin = all.find(p => p.id === id);
     root.innerHTML = plugin ? '<a href="#/plugins">← All plugins</a>' + card(plugin, true) :
       `<div class="plug-row"><h1>Plugins</h1><button class="btn secondary" data-refresh>Refresh status</button></div><p>Enabled plugins start automatically with DEX Labs.</p>
       ${all.map(p => card(p, false)).join('')}
-      <article><div class="plug-row"><h2>Standby Mode</h2>${platforms(['linux','win32'])}</div>
-      <p>Choose widgets, arrange cards and adjust the clock and effects.</p>
-      <a class="btn secondary" href="#/plugins/standby">Customize</a></article>
       <details><summary>Add a plugin</summary><p>Place a reviewed plugin folder containing plugin.json and index.js in <code>data/private/extensions/</code> and restart DEX Labs. See docs/plugins.md for an example. Plugins run with your account’s permissions. Review AI-generated code before enabling it.</p></details>`;
-    if (plugin?.id === 'mining') window.Mining.mount(root, request);
+    if (plugin?.id === 'mining' && plugin.supported) window.Mining.mount(root, request);
     if (plugin?.busy) root.querySelectorAll('button,input').forEach(c => c.disabled = true);
     if ((plugin ? [plugin] : all).some(p => p.busy)) timer = setTimeout(() => {
       if (root.isConnected) render(id);

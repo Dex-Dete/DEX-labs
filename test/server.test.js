@@ -175,7 +175,8 @@ test('retired endpoints are absent and stale navigation defaults recover', async
     await request('/api/' + route, 'GET', undefined, 404);
   }
   const config = require(path.join(app, 'lib/config-store.js'));
-  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar', 'downloads', 'printer', 'plugins'];
+  assert.ok((await request('/api/settings/subsystems')).hiddenSubsystems.includes('crypto'));
+  const ids = ['lessons', 'airdrop', 'timers', 'study', 'sbm', 'todos', 'calendar', 'downloads', 'printer', 'crypto', 'plugins'];
   config.set({ defaultLandingSubsystem: 'schedule', hiddenSubsystems: ['cctv', ...ids] });
   const nav = await request('/api/settings/subsystems');
   assert.deepEqual(nav.subsystems.map(s => s.id), ids);
@@ -672,6 +673,10 @@ test('mining monitor validates addresses, parses journal samples and handles pay
   body[0] = 18;
   const wallet = base58xmr.encode(Buffer.concat([body,keccak_256(body).slice(0,4)]));
   assert.ok(mining.validWallet(wallet));
+  assert.equal(mining.commandWallet('xmrig\0-u\0'+wallet+'.worker\0'),wallet);
+  assert.equal(mining.commandWallet('xmrig.exe --user="'+wallet+'"'),wallet);
+  assert.equal(mining.commandWallet('xmrig --pass '+wallet),undefined);
+  assert.equal(mining.commandWallet('xmrig -u invalid'),undefined);
   assert.equal(mining.validWallet(wallet.slice(0,-2)+'ZZ'),false);
   const log = '1000.5 use pool gulf.moneroocean.stream:20128 user '+wallet+'\n1010 miner speed 10s/60s/15m 2.5 2.3 n/a kH/s';
   assert.deepEqual(mining.parseJournal(log,1020000), { detected:wallet, host:'gulf.moneroocean.stream', rate:2500 });
@@ -697,6 +702,16 @@ test('mining monitor validates addresses, parses journal samples and handles pay
   assert.equal(monitor.read().rate,245);
   assert.equal(monitor.read(true).detected,undefined);
   assert.equal(calls.length,2);
+  assert.deepEqual(monitor.read(true).rates,monitor.read().rates);
+  assert.equal(monitor.read(true).rates[0][1],245);
+  const saved = fs.readFileSync(path.join(app,'data/private/mining-history.json'),'utf8');
+  assert.ok(!saved.includes(wallet));
+  const restored = mining.monitor({source:'',pool:'ocean',wallet,price:''},
+    async () => ({source:'',active:false}), async () => undefined);
+  await new Promise(resolve => setImmediate(resolve));
+  restored.stop();
+  assert.equal(restored.read().detected,undefined);
+  assert.deepEqual(restored.read(true).rates.map(row => row[1]),[245,null]);
   const endpoint = '/api/plugins/mining/';
   assert.equal((await fetch(main+endpoint+'status')).status,401);
   await request(endpoint+'save','POST',{pool:'ocean',wallet:'invalid'},400);
