@@ -664,6 +664,64 @@ test('returning users receive one password input on both sign-in pages', async (
   }
 });
 
+test('mining monitor validates addresses, parses journal samples and handles payout transfers', async () => {
+  const mining = require(path.join(app,'lib/plugins/mining'));
+  const { base58xmr } = require('@scure/base');
+  const { keccak_256 } = require('@noble/hashes/sha3');
+  const body = Buffer.alloc(65,7);
+  body[0] = 18;
+  const wallet = base58xmr.encode(Buffer.concat([body,keccak_256(body).slice(0,4)]));
+  assert.ok(mining.validWallet(wallet));
+  assert.equal(mining.validWallet(wallet.slice(0,-2)+'ZZ'),false);
+  const log = '1000.5 use pool gulf.moneroocean.stream:20128 user '+wallet+'\n1010 miner speed 10s/60s/15m 2.5 2.3 n/a kH/s';
+  assert.deepEqual(mining.parseJournal(log,1020000), { detected:wallet, host:'gulf.moneroocean.stream', rate:2500 });
+  assert.equal(mining.parseJournal(log,1400000).rate,undefined);
+  const a = { t:0, ...mining.balances({amtPaid:0,amtDue:2000000000,hash:100}) };
+  const b = { t:3600000, ...mining.balances({amtPaid:2000000000,amtDue:100000000}) };
+  assert.equal(a.poolRate,100);
+  assert.equal(mining.projection([a]),null);
+  assert.ok(Math.abs(mining.projection([a,b])-0.0024)<1e-10);
+  assert.equal(mining.projection([a,{...b,total:0}]),null);
+  assert.deepEqual(mining.balances({error:'offline'}),{});
+  const calls = [];
+  const monitor = mining.monitor({source:'',pool:'ocean',wallet,price:''},
+    async () => ({source:'system:xmrig.service',active:true,uptime:3600,detected:wallet}),
+    async url => {
+      calls.push(url);
+      return url.includes('coingecko') ? {monero:{usd:215}} : {amtDue:1000000000,amtPaid:0,hash:245};
+    });
+  await new Promise(resolve => setImmediate(resolve));
+  monitor.stop();
+  assert.equal(monitor.read().price,215);
+  assert.equal(monitor.read().due,0.001);
+  assert.equal(monitor.read().rate,245);
+  assert.equal(monitor.read(true).detected,undefined);
+  assert.equal(calls.length,2);
+  const endpoint = '/api/plugins/mining/';
+  assert.equal((await fetch(main+endpoint+'status')).status,401);
+  await request(endpoint+'save','POST',{pool:'ocean',wallet:'invalid'},400);
+  await request(endpoint+'save','POST',{source:'system:bad/name.service'},400);
+  await request(endpoint+'disable','POST',{});
+  await request(endpoint+'save','POST',{pool:'ocean',wallet});
+  const config = await request(endpoint+'config');
+  assert.equal(config.pools[0].user,wallet);
+  assert.equal(config.pools[0].tls,true);
+  assert.equal((await request(endpoint+'status')).disabled,true);
+  const result = await request(endpoint+'enable','POST',{pool:'manual',daily:'0.002',price:'145',wallet:''});
+  assert.equal(result.running,true);
+  await request(endpoint+'disable','POST',{});
+});
+
+test('Standby order is independent of menu visibility and rejects unknown or duplicate cards', async () => {
+  const endpoint = '/api/settings/sbm';
+  const nav = await request('/api/settings/subsystems');
+  const sbmCards = ['mining','events','stats'];
+  assert.deepEqual((await request(endpoint,'PUT',{sbmCards})).sbmCards,sbmCards);
+  for (const invalid of [[],['bad'],['stats','stats']]) await request(endpoint,'PUT',{sbmCards:invalid},400);
+  assert.deepEqual((await request(endpoint)).sbmCards,sbmCards);
+  assert.deepEqual(await request('/api/settings/subsystems'),nav);
+});
+
 test('plugins protect secrets and validate Wi-Fi settings without changing networking', async () => {
   assert.equal((await fetch(main + '/api/plugins')).status, 401);
   const [wifi] = await request('/api/plugins');

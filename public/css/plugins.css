@@ -21,3 +21,15 @@
 .plug-fields label { display: grid; align-content: end; gap: 8px; font-weight: 600; }
 .plug-fields input { width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--margin); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
 .plug-message:not(:empty) { padding: 12px; margin-top: 16px; border-left: 4px solid var(--highlight); background: var(--paper); }
+.plug-fields select { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--margin); padding: 12px; border-radius: 8px; width: 100%; }
+.plug-fields [hidden] { display: none; }
+.mine-head, .mine-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin: 12px 0; }
+.mine-head strong, #sbm-mining strong { font-size: 1.8rem; }
+.mine-charts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); gap: 14px; margin: 22px 0; }
+.mine-charts section { border-radius: 12px; background: var(--paper); padding: 16px; }
+.mine-charts svg { display: block; width: 100%; fill: var(--gold-text); border-bottom: 1px solid var(--margin); margin: 8px 0; }
+.mine-line { border-bottom: 1px solid var(--margin); padding-bottom: 10px; font-variant-numeric: tabular-nums; }
+.mine-line b { margin-left: auto; }
+.mine-line span:last-child { min-width: 11em; text-align: right; color: var(--ink-soft); }
+#sbm-mining:not(:empty) { display: grid; align-content: center; gap: 10px; aspect-ratio: 1; max-width: 285px; width: 100%; justify-self: center; overflow-wrap: anywhere; }
+.plugins [hidden] { display: none; }

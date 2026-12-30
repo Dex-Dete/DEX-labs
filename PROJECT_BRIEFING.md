@@ -5,6 +5,10 @@ project with full context, without needing the entire chat history that
 built it. Paste this whole file as the first message in a new
 conversation, along with the current project zip.
 
+## v1.21.0 (for future sessions)
+
+Mining monitor runs in process with the plugin lifecycle. Keep local discovery read-only, require explicit pool settings before sending an address, and keep account data under data/private. Preserve unavailable samples and distinguish pool-wide rates from local speeds. The Standby widget registry shares one editor across Plugins and Settings. Keep navigation visibility independent of card order.
+
 ## v1.20.1 (for future sessions)
 
 Keep the Fedora socket independent of network startup. Only the worker waits for dex-repeater.service. Test delayed plugin startup, manual disable and restart recovery. Linux boot mode uses lingering user services and retains desktop tray support. Keep start, stop, update and uninstall aware of the owning installation.
