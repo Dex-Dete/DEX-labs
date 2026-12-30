@@ -1,3 +1,9 @@
+# DEX Labs v1.21.0 - Changes
+
+Mining monitor starts with DEX Labs and tracks supported miners locally. Select a service or process in Plugins, confirm a public Monero address for MoneroOcean or enter daily XMR for another pool. Review hash rate, paid and unpaid balances, and estimated daily, weekly and monthly earnings. Setup links to XMRig and exports a wallet-specific configuration for manual launch.
+
+Plugins now includes a Standby editor. Choose the clock, live session and cards, rearrange cards and add the compact mining display. Settings retains the same controls and independent tool visibility.
+
 # DEX Labs v1.20.1 - Changes
 
 Linux users can run `bash linux/setup-boot.sh` after installation to start DEX Labs and the landing page at boot without a desktop login. Separate systemd user services restart each server independently. The desktop launcher still starts the tray when you log in.

@@ -20,6 +20,7 @@
     return result;
   }
   function settings(p) {
+    if (p.id === 'mining') return window.Mining.form(p);
     const wifi = p.id === 'wifi-repeater';
     return `<form>
       ${wifi ? '<p>Use Ethernet with a free Wi-Fi adapter, or Wi-Fi with a second adapter or separate AP interface. On Fedora, a compatible single adapter can use dexap0 after the one-time setup in docs/plugins.md. NetworkManager shares the host’s default route. Use 8–63 printable ASCII characters for the password. Leave the interface blank for automatic selection.</p>' : ''}
@@ -65,11 +66,19 @@
     try { all = await request(); }
     catch (error) { root.textContent = error.message; return; }
     if (!root.isConnected) return;
+    if (id === 'standby') {
+      root.innerHTML = '<a href="#/plugins">← All plugins</a><article id="settings-panel" style="display:block"><h2>Standby Mode</h2><div class="pref-content"></div></article>';
+      return window.Settings.standby(root);
+    }
     const plugin = all.find(p => p.id === id);
     root.innerHTML = plugin ? '<a href="#/plugins">← All plugins</a>' + card(plugin, true) :
       `<div class="plug-row"><h1>Plugins</h1><button class="btn secondary" data-refresh>Refresh status</button></div><p>Enabled plugins start automatically with DEX Labs.</p>
       ${all.map(p => card(p, false)).join('')}
+      <article><div class="plug-row"><h2>Standby Mode</h2>${platforms(['linux','win32'])}</div>
+      <p>Choose widgets, arrange cards and adjust the clock and effects.</p>
+      <a class="btn secondary" href="#/plugins/standby">Customize</a></article>
       <details><summary>Add a plugin</summary><p>Place a reviewed plugin folder containing plugin.json and index.js in <code>data/private/extensions/</code> and restart DEX Labs. See docs/plugins.md for an example. Plugins run with your account’s permissions. Review AI-generated code before enabling it.</p></details>`;
+    if (plugin?.id === 'mining') window.Mining.mount(root, request);
     if (plugin?.busy) root.querySelectorAll('button,input').forEach(c => c.disabled = true);
     if ((plugin ? [plugin] : all).some(p => p.busy)) timer = setTimeout(() => {
       if (root.isConnected) render(id);
@@ -79,9 +88,9 @@
       const speed = action === 'speed';
       const output = speed ? article.querySelector('strong') : message;
       const body = {};
-      if (action === 'save' || action === 'enable') for (const field of article.querySelectorAll('input'))
+      if (action === 'save' || action === 'enable') for (const field of article.querySelectorAll('input[name],select[name]'))
         body[field.name] = field.type === 'number' ? field.valueAsNumber : field.value;
-      const controls = article.querySelectorAll('button:not(:disabled),input:not(:disabled)');
+      const controls = article.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled)');
       controls.forEach(c => c.disabled = true);
       output.textContent = speed ? 'Measuring…' : 'Applying changes…';
       try {
@@ -89,6 +98,7 @@
         if (speed) output.textContent = result.mbps + ' Mbps';
         else {
           message.textContent = result.error || (action === 'save' ? 'Settings saved.' : '');
+          if (plugin?.id === 'mining') return render(id);
           article.outerHTML = card({ ...result, error: message.textContent }, !!plugin);
         }
       } catch (error) { output.textContent = error.message; }

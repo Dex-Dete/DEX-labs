@@ -413,6 +413,14 @@
 
   // ---------------- Entry point ----------------
 
+  const widgets = {
+    stats: ['Server stats', loadStats, 3000],
+    events: ['Upcoming events', loadEvents, 60000],
+    todos: ['Today’s tasks', loadTodos, 30000],
+    fact: ['Daily fact', loadFact, 300000],
+    mining: ['Mining monitor', () => window.Mining.tile(document.getElementById('sbm-mining')), 30000],
+  };
+
   async function render() {
     stopAllPolling();
     const current = generation;
@@ -424,6 +432,8 @@
     try { sbmSettings = await api('/api/settings/sbm'); } catch (e) { /* use defaults */ }
 
     if (current !== generation) return;
+    const enabled = sbmSettings.sbmCards || ['clock','live','stats','events','todos','fact'];
+    const tiles = enabled.filter(key => Object.hasOwn(widgets,key));
     view.innerHTML = `
       <div class="sbm-root${sbmSettings.sbmUltraGraphics ? ' sbm-ultra' : ''}" id="sbm-creature-container">
         <div class="sbm-clock-wrap">
@@ -434,40 +444,25 @@
         </div>
         <div id="sbm-live-session" class="sbm-live-session" style="display:none"></div>
         <div class="sbm-grid">
-          ${sbmSettings.sbmStatsEnabled ? '<div class="sbm-card" id="sbm-stats">Reading server stats…</div>' : ''}
-          <div class="sbm-card" id="sbm-events"></div>
-          ${sbmSettings.sbmTodosEnabled ? '<div class="sbm-card" id="sbm-todos"></div>' : ''}
-          <div class="sbm-card" id="sbm-fact"></div>
+          ${tiles.map(key => `<div class="sbm-card" id="sbm-${key}"></div>`).join('')}
         </div>
       </div>
     `;
 
-    renderClockTick(sbmSettings.sbmClockFormat);
-    pollHandles.push(setInterval(() => renderClockTick(sbmSettings.sbmClockFormat), 1000));
-
-    pollLiveSession();
-    pollHandles.push(setInterval(pollLiveSession, 2000));
-
-    loadEvents();
-    pollHandles.push(setInterval(loadEvents, 60000));
-
-    if (sbmSettings.sbmStatsEnabled) {
-      loadStats();
-      pollHandles.push(setInterval(loadStats, 3000));
+    function poll(fn, interval) {
+      fn();
+      pollHandles.push(setInterval(fn, interval));
     }
-
-    if (sbmSettings.sbmTodosEnabled) {
-      loadTodos();
-      pollHandles.push(setInterval(loadTodos, 30000));
-    }
-
-    loadFact();
-    pollHandles.push(setInterval(loadFact, 5 * 60 * 1000));
+    if (enabled.includes('clock')) poll(() => renderClockTick(sbmSettings.sbmClockFormat), 1000);
+    else view.querySelector('.sbm-clock-wrap').remove();
+    if (enabled.includes('live')) poll(pollLiveSession, 2000);
+    else view.querySelector('#sbm-live-session').remove();
+    for (const key of tiles) poll(widgets[key][1], widgets[key][2]);
 
     maybeSetupCreature(sbmSettings);
   }
 
-  window.SBM = { render };
+  window.SBM = { render, widgets };
   window.DexSubsystems = window.DexSubsystems || {};
   window.DexSubsystems['sbm'] = { render, cleanup: stopAllPolling };
 })();

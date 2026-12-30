@@ -1,6 +1,6 @@
 {
   "name": "dex-labs",
-  "version": "1.20.1",
+  "version": "1.21.0",
   "description": "DEX Labs productivity and study tools for Windows and Linux",
   "main": "server.js",
   "engines": {
@@ -14,6 +14,8 @@
   "license": "UNLICENSED",
   "dependencies": {
     "@distube/ytpl": "^1.2.4",
+    "@noble/hashes": "^1.8.0",
+    "@scure/base": "^1.2.6",
     "express": "^4.19.2",
     "multer": "^2.5.0",
     "yauzl": "^3.4.0",

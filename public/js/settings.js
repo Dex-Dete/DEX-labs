@@ -103,14 +103,31 @@
       title: 'Standby', endpoint: '/sbm', icon: 'M2 4h20v13H2ZM12 17v4M7 21h10M12 7v4l3 1',
       fields: d => `
         ${select('set-sbm-clock-format','Clock format',[['24','24-hour'],['12','12-hour (AM/PM)']],d.sbmClockFormat)}
-        ${toggle('stats','Server stats and top CPU app',d.sbmStatsEnabled)}
-        ${toggle('todos',"Today’s tasks",d.sbmTodosEnabled)}
+        ${toggle('clock','Clock',d.sbmCards.includes('clock'))}
+        ${toggle('live','Live session',d.sbmCards.includes('live'))}
+        <fieldset><legend>Cards in display order</legend>
+        ${[...new Set([...d.sbmCards, ...Object.keys(window.SBM.widgets)])]
+          .filter(id => Object.hasOwn(window.SBM.widgets,id))
+          .map(id => `<div class="widget-row">${toggle(id,window.SBM.widgets[id][0],d.sbmCards.includes(id))}
+            <button type="button" class="btn secondary" aria-label="Move ${window.SBM.widgets[id][0]} up">↑</button>
+            <button type="button" class="btn secondary" aria-label="Move ${window.SBM.widgets[id][0]} down">↓</button></div>`).join('')}
+        </fieldset>
         ${toggle('ultra','Advanced animations',d.sbmUltraGraphics)}
         ${toggle('creature','Cursor companion',d.sbmCreatureEnabled)}
         <p>The companion follows your mouse in dark mode with advanced animations on.</p>
         <label class="pref-field">Companion size<input type="range" id="size" min="1" max="10" value="${escape(d.sbmCreatureSize)}"></label>`,
+      init(form) {
+        for (const row of form.querySelectorAll('.widget-row')) {
+          const [up,down] = row.querySelectorAll('button');
+          up.onclick = () => {
+            const prev = row.previousElementSibling;
+            if (prev?.matches('.widget-row')) prev.before(row);
+          };
+          down.onclick = () => row.nextElementSibling?.after(row);
+        }
+      },
       values: f => ({
-        sbmStatsEnabled: f.stats.checked, sbmTodosEnabled: f.todos.checked,
+        sbmCards: [...f].filter(c => c.checked && (c.closest('.widget-row') || ['clock','live'].includes(c.name))).map(c => c.name),
         sbmClockFormat: f['set-sbm-clock-format'].value, sbmUltraGraphics: f.ultra.checked,
         sbmCreatureEnabled: f.creature.checked, sbmCreatureSize: +f.size.value,
       }),
@@ -140,7 +157,7 @@
       </form>`;
       const form = area.querySelector('form');
       const status = form.querySelector('[role=status]');
-      const save = form.querySelector('button');
+      const save = form.querySelector('button[type=submit]');
       section.init?.(form);
       form.addEventListener('input', () => { status.textContent = ''; });
       form.addEventListener('submit', async event => {
@@ -205,5 +222,5 @@
     buttons.forEach(button => { button.onclick = () => show(button.dataset.section); });
     show(firstRun ? 'air' : 'theme');
   }
-  window.Settings = { render };
+  window.Settings = { render, standby: panel => load('standby', panel) };
 })();

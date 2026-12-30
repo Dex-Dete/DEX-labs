@@ -122,6 +122,8 @@ router.put('/study-chart-filters', (req, res) => {
 function publicSbmSettings() {
   const cfg = config.get();
   return {
+    sbmCards: cardOrder(cfg.sbmCards).filter(id =>
+      (id !== 'stats' || cfg.sbmStatsEnabled !== false) && (id !== 'todos' || cfg.sbmTodosEnabled !== false)),
     sbmStatsEnabled: cfg.sbmStatsEnabled !== false,
     sbmClockFormat: cfg.sbmClockFormat === '12' ? '12' : '24',
     sbmUltraGraphics: !!cfg.sbmUltraGraphics,
@@ -132,6 +134,12 @@ function publicSbmSettings() {
   };
 }
 
+const cards = ['clock','live','stats','events','todos','fact','mining'];
+function cardOrder(value) {
+  return Array.isArray(value) && value.length && value.every(key => cards.includes(key)) &&
+    new Set(value).size === value.length ? value : cards.slice(0,-1);
+}
+
 router.get('/sbm', (req, res) => {
   res.json(publicSbmSettings());
 });
@@ -140,6 +148,13 @@ router.put('/sbm', (req, res) => {
   const { sbmStatsEnabled, sbmClockFormat, sbmUltraGraphics, sbmCreatureEnabled, sbmCreatureSize, sbmTodosEnabled } = req.body || {};
   const patch = {};
 
+  if (req.body?.sbmCards !== undefined) {
+    if (cardOrder(req.body.sbmCards) !== req.body.sbmCards)
+      return res.status(400).json({ error: 'Choose at least one unique Standby widget.' });
+    patch.sbmCards = req.body.sbmCards;
+    patch.sbmStatsEnabled = patch.sbmCards.includes('stats');
+    patch.sbmTodosEnabled = patch.sbmCards.includes('todos');
+  }
   if (sbmStatsEnabled !== undefined) patch.sbmStatsEnabled = !!sbmStatsEnabled;
   if (sbmUltraGraphics !== undefined) patch.sbmUltraGraphics = !!sbmUltraGraphics;
   if (sbmCreatureEnabled !== undefined) patch.sbmCreatureEnabled = !!sbmCreatureEnabled;
